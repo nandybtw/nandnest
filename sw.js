@@ -1,5 +1,5 @@
 // Keeps the app working offline. Only the app's own files are cached; vault data is never touched here.
-const CACHE = "nandnest-v7";
+const CACHE = "nandnest-v8";
 const FILES = ["./", "index.html", "app.css", "core.js", "app.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

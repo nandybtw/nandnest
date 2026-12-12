@@ -93,7 +93,7 @@ class MainActivity : FragmentActivity() {
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsetsCompat.CONSUMED
         }
-        root.setBackgroundColor(0xFF1B2433.toInt())
+        root.setBackgroundColor(0xFF800404.toInt())
         setContentView(root)
         web.loadUrl("https://$ORIGIN_HOST/assets/index.html")
     }

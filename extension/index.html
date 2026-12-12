@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#1b2433">
+<meta name="theme-color" content="#800404">
 <title>NandNest</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -21,6 +21,7 @@
 <!-- Create vault -->
 <section id="setupView" class="wrap center hidden">
   <div class="card narrow">
+    <img class="logo" src="icon.svg" alt="">
     <h1>Create your vault</h1>
     <p class="muted">Pick one master password. It unlocks everything else. It is never stored, and it cannot be recovered if you forget it, so write it down somewhere safe.</p>
     <form id="setupForm" autocomplete="off">
@@ -41,6 +42,7 @@
 <!-- Unlock -->
 <section id="unlockView" class="wrap center hidden">
   <div class="card narrow">
+    <img class="logo" src="icon.svg" alt="">
     <h1>Unlock your vault</h1>
     <form id="unlockForm" autocomplete="off">
       <label for="unlockPw">Master password</label>
@@ -56,7 +58,7 @@
 <section id="vaultView" class="wrap hidden">
   <div class="top">
     <div class="row between">
-      <h1>NandNest</h1>
+      <h1><img class="mini" src="icon.svg" alt="">NandNest</h1>
       <div class="row">
         <button class="small" id="genBtn" type="button">Generator</button>
         <button class="small" id="menuBtn" type="button">More</button>

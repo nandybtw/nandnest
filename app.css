@@ -1,10 +1,10 @@
 :root {
-    --bg: #f4f6fa; --card: #fff; --ink: #1b2433; --muted: #66708a; --line: #dfe3ec;
-    --accent: #2f6fed; --accent-ink: #fff; --danger: #c93a3a; --ok: #1f8a4c;
+    --bg: #f8f3f0; --card: #fff; --ink: #2a1214; --muted: #7b6466; --line: #ebdcd8;
+    --accent: #800404; --accent-ink: #fff; --gold: #d8a64a; --danger: #c0392b; --ok: #1f8a4c;
     --radius: 12px;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #11161f; --card: #1a212d; --ink: #e8ecf3; --muted: #95a0b8; --line: #2a3342; --accent: #5b8cff; }
+    :root { --bg: #150b0c; --card: #221315; --ink: #f4e9e7; --muted: #b59d9f; --line: #3b2427; --accent: #b3262b; }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -44,7 +44,7 @@
   .avatar { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none;
     color: #fff; font-weight: 700; font-size: 1.1rem; }
   .star { border: none; background: none; font-size: 1.35rem; min-height: 36px; padding: 2px 6px; color: var(--muted); }
-  .star.on { color: #e3a008; }
+  .star.on { color: var(--gold); }
   .tag { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: middle; font-weight: 400; }
   .chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
   .chips button { border-radius: 999px; min-height: 32px; padding: 4px 12px; font-size: .9rem; white-space: nowrap; }
@@ -82,3 +82,6 @@ body.popup dialog { width: 370px; max-height: 560px; }
   .top .row.between > .row { width: 100%; }
   .top .row.between > .row > button { flex: 1; }
 }
+  .logo { display: block; width: 84px; height: 84px; margin: 0 auto 10px; }
+  h1 .mini { width: 30px; height: 30px; vertical-align: -6px; margin-right: 8px; border-radius: 8px; }
+  .card.narrow h1 { text-align: center; }

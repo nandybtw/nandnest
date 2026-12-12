@@ -35,19 +35,19 @@
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
     :host { all: initial; }
-    .box { position: fixed; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b2433; background: #fff;
-      border: 1px solid #dfe3ec; border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); overflow: hidden; }
-    .hd { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-weight: 600; background: #1b2433; color: #fff; font-size: 13px; }
-    .hex { width: 16px; height: 16px; background: #f5b301; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+    .box { position: fixed; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #2a1214; background: #fff;
+      border: 1px solid #ebdcd8; border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); overflow: hidden; }
+    .hd { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-weight: 600; background: #800404; color: #fff; font-size: 13px; }
+    .hex { position: relative; width: 16px; height: 16px; border-radius: 4px; background: #fbf3ea; flex: none; } .hex::before { content: ""; position: absolute; left: 5px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #800404; } .hex::after { content: ""; position: absolute; left: 6px; top: 7px; width: 4px; height: 6px; background: #800404; clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); }
     .it { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px; cursor: pointer; font: inherit; color: inherit; border-top: 1px solid #eef0f5; }
     .it:hover, .it:focus { background: #f1f5ff; outline: none; }
     .it small { display: block; color: #66708a; }
     .msg { padding: 10px 12px; }
     .row { display: flex; gap: 6px; padding: 0 12px 12px; flex-wrap: wrap; }
-    button.b { font: inherit; border-radius: 8px; border: 1px solid #dfe3ec; background: #fff; padding: 6px 12px; cursor: pointer; color: #1b2433; }
-    button.p { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+    button.b { font: inherit; border-radius: 8px; border: 1px solid #ebdcd8; background: #fff; padding: 6px 12px; cursor: pointer; color: #2a1214; }
+    button.p { background: #800404; border-color: #800404; color: #fff; }
     .x { margin-left: auto; background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
-    @media (prefers-color-scheme: dark) { .box { background: #1a212d; color: #e8ecf3; border-color: #2a3342; } .it { border-color: #2a3342; } .it:hover { background: #24304a; } button.b { background: #1a212d; color: #e8ecf3; border-color: #2a3342; } button.p { background: #5b8cff; border-color: #5b8cff; color: #fff; } }
+    @media (prefers-color-scheme: dark) { .box { background: #221315; color: #f4e9e7; border-color: #3b2427; } .it { border-color: #3b2427; } .it:hover { background: #33191c; } button.b { background: #221315; color: #f4e9e7; border-color: #3b2427; } button.p { background: #b3262b; border-color: #b3262b; color: #fff; } }
   </style><div class="box" id="dd" hidden></div><div class="box" id="bar" hidden style="top:16px;right:16px;width:320px"></div>`;
   const dd = root.getElementById("dd"), bar = root.getElementById("bar");
   const mount = () => { if (!host.isConnected) document.documentElement.appendChild(host); };
