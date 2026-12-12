@@ -111,6 +111,21 @@ async function openVault() {
 }
 $("lockBtn").onclick = lock;
 
+// ---------- icons (static SVG, no user data) ----------
+const ICON = {
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
+  key: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16 7l3 3M14 9l2 2"/></svg>',
+  code: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h.01M10.5 12h.01M14 12h.01M17.5 12h.01"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>',
+  fill: '<svg viewBox="0 0 24 24"><path d="M5 12h12M13 6l6 6-6 6"/></svg>',
+  wand: '<svg viewBox="0 0 24 24"><path d="M4 20 16 8M14 4v3M18.5 5.5l-2 2M20 10h-3M9 3l.8 1.7L11.5 5.5 9.8 6.3 9 8l-.8-1.7L6.5 5.5l1.7-.8z"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
+};
+function iconButton(el, icon, label, shortLabel) { el.innerHTML = ICON[icon] + '<span class="lbl"></span>'; el.querySelector(".lbl").textContent = shortLabel || label; el.title = label; el.setAttribute("aria-label", label); }
+
 // ---------- list ----------
 let filter = "all"; // "all", "fav", or a folder name
 const SUGGESTED_FOLDERS = ["Social", "Email", "Banking", "Shopping", "Work", "Games", "Streaming"];
@@ -138,7 +153,8 @@ function render() {
   const list = $("list"); list.innerHTML = "";
   if (!entries.length) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = session.data.entries.length ? "No logins match." : "No logins yet. Tap + Add to save your first one, or import them from Chrome under More.";
+    if (session.data.entries.length) e.textContent = "No logins match.";
+    else { e.innerHTML = '<img src="icon.svg" alt=""><strong>Your nest is empty</strong><span></span>'; e.querySelector("span").textContent = "Tap + Add to save your first login, or import them from Chrome under More."; }
     list.appendChild(e); return;
   }
   for (const x of entries) {
@@ -158,17 +174,18 @@ function render() {
     let otpEl = null;
     if (x.totp) { otpEl = document.createElement("div"); otpEl.className = "otp"; otpEl.dataset.id = x.id; el.appendChild(otpEl); }
     const act = document.createElement("div"); act.className = "actions";
-    const btn = (label, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.className = "small " + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
-    if (here(x) && x.pw) btn("Fill on this site", () => extFill(x), "primary");
-    if (x.user) btn("Copy username", () => copy(x.user, "Username copied"));
-    if (x.pw) btn("Copy password", () => copy(x.pw, "Password copied, clears in 30s", true), here(x) ? "" : "primary");
-    if (x.totp) btn("Copy 2FA code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true));
-    if (x.pw) btn("Show", (ev) => {
+    const btn = (label, icon, fn, cls = "", short) => { const b = document.createElement("button"); b.type = "button"; b.className = "small act " + cls; iconButton(b, icon, label, short); b.onclick = fn; act.appendChild(b); return b; };
+    if (here(x) && x.pw) btn("Fill on this site", "fill", () => extFill(x), "primary", "Fill");
+    if (x.user) btn("Copy username", "user", () => copy(x.user, "Username copied"), "", "Username");
+    if (x.pw) btn("Copy password", "key", () => copy(x.pw, "Password copied, clears in 30s", true), here(x) ? "" : "primary", "Password");
+    if (x.totp) btn("Copy 2FA code", "code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true), "", "2FA");
+    const sp = document.createElement("span"); sp.className = "grow"; act.appendChild(sp);
+    if (x.pw) { const sb = btn("Show", "eye", () => {
       const showing = user.dataset.pw === "1";
       user.textContent = showing ? (x.user || "(no username)") : (x.user ? x.user + "  ·  " : "") + x.pw;
-      user.dataset.pw = showing ? "0" : "1"; ev.target.textContent = showing ? "Show" : "Hide";
-    });
-    btn("Edit", () => openEditor(x.id));
+      user.dataset.pw = showing ? "0" : "1"; iconButton(sb, showing ? "eye" : "eyeOff", showing ? "Show" : "Hide");
+    }, "icon"); }
+    btn("Edit", "edit", () => openEditor(x.id), "icon");
     el.appendChild(act); list.appendChild(el);
   }
   tickOtp();
@@ -786,6 +803,7 @@ async function androidStart() {
     return;
   }
   await store.init();
+  iconButton($("genBtn"), "wand", "Generator"); iconButton($("menuBtn"), "more", "More"); iconButton($("lockBtn"), "lock", "Lock");
   if (IS_EXT) { $("openTabBtn").onclick = openFullPage; await extStart(); }
   else if (IS_ANDROID) { $("openTabBtn").classList.add("hidden"); await androidStart(); }
   else { $("openTabBtn").classList.add("hidden"); lock(); }

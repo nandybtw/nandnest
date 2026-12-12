@@ -77,11 +77,72 @@ body.popup { width: 390px; min-height: 520px; }
 body.popup .center { min-height: 500px; }
 body.popup .wrap { padding: 12px; }
 body.popup dialog { width: 370px; max-height: 560px; }
-@media (max-width: 440px) {
-  .top .row.between { flex-wrap: wrap; row-gap: 8px; }
-  .top .row.between > .row { width: 100%; }
-  .top .row.between > .row > button { flex: 1; }
-}
   .logo { display: block; width: 84px; height: 84px; margin: 0 auto 10px; }
   h1 .mini { width: 30px; height: 30px; vertical-align: -6px; margin-right: 8px; border-radius: 8px; }
   .card.narrow h1 { text-align: center; }
+
+/* ---------- warm & premium look ---------- */
+:root { --hero1: #9a0c0c; --hero2: #5e0303; --soft: #f3e7e3; --shadow: 0 1px 2px rgba(70,10,10,.06), 0 8px 24px rgba(70,10,10,.07); }
+@media (prefers-color-scheme: dark) { :root { --hero1: #5c0a0d; --hero2: #2a0507; --soft: #2d1a1c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); } }
+button { transition: transform .08s ease, background-color .15s ease, box-shadow .15s ease; }
+button:active { transform: scale(.97); }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.grow { flex: 1; }
+
+/* hero header */
+#vaultView .top { margin: -16px -16px 6px; padding: 14px 16px 16px; color: #fff;
+  background: linear-gradient(135deg, var(--hero1), var(--hero2)); border-radius: 0 0 24px 24px; box-shadow: 0 10px 30px rgba(90,4,4,.25); }
+#vaultView .top h1 { color: #fff; display: flex; align-items: center; font-size: 1.35rem; letter-spacing: -.3px; }
+#vaultView .top h1 .mini { background: #fbf3ea; padding: 2px; width: 34px; height: 34px; border-radius: 10px; }
+#vaultView .top .row.between > .row { gap: 6px; }
+#vaultView .top button.small { background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.18); color: #fff; min-height: 38px; border-radius: 12px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px; }
+#vaultView .top button.small .lbl { display: none; }
+#vaultView .top #syncBadge { font-size: .8rem; }
+#vaultView #search { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b6466' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") 14px center/18px no-repeat;
+  color: #2a1214; border: none; border-radius: 14px; padding-left: 42px; min-height: 46px; }
+#vaultView #search::placeholder { color: #9a8486; }
+#vaultView #search:focus { outline: 3px solid rgba(216,166,74,.7); }
+#addBtn { background: var(--gold); border-color: var(--gold); color: #3a1a02; font-weight: 700; border-radius: 14px; min-height: 46px; padding: 0 16px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+#vaultView .chips button { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); color: #fff; }
+#vaultView .chips button.on { background: var(--gold); border-color: var(--gold); color: #3a1a02; font-weight: 600; }
+
+/* login cards */
+.list { gap: 12px; margin-top: 14px; }
+.item { border: none; border-radius: 18px; box-shadow: var(--shadow); padding: 14px; animation: rise .25s ease both; }
+.item .site { font-size: 1.02rem; }
+.avatar { width: 46px; height: 46px; border-radius: 14px; font-size: 1.2rem; box-shadow: inset 0 -10px 18px rgba(0,0,0,.12), 0 3px 8px rgba(0,0,0,.12); }
+.item .actions { align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); gap: 4px; }
+.item button.act { display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--soft); color: var(--ink); border-radius: 12px; min-height: 38px; padding: 6px 10px; font-size: .86rem; }
+.item button.act.primary { background: var(--accent); color: #fff; box-shadow: 0 3px 10px rgba(128,4,4,.25); }
+.item button.act.icon { padding: 6px 7px; background: transparent; color: var(--muted); }
+.item button.act.icon .lbl { display: none; }
+.item button.act.icon:hover { background: var(--soft); color: var(--ink); }
+.tag { background: var(--soft); border: none; color: var(--muted); }
+.star.on { text-shadow: 0 1px 6px rgba(216,166,74,.5); }
+.empty { display: grid; justify-items: center; gap: 6px; padding: 40px 16px; }
+.empty img { width: 96px; height: 96px; margin-bottom: 6px; opacity: .95; }
+.empty strong { color: var(--ink); font-size: 1.1rem; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* create / unlock screens */
+#setupView, #unlockView { min-height: 100dvh; max-width: none; margin: 0;
+  background: radial-gradient(120% 70% at 50% 0%, var(--hero1), var(--hero2)); }
+#setupView .card, #unlockView .card { border: none; border-radius: 24px; box-shadow: 0 20px 60px rgba(40,0,0,.35); padding: 26px 22px; animation: rise .3s ease both; }
+.logo { width: 92px; height: 92px; border-radius: 24px; box-shadow: 0 6px 18px rgba(80,4,4,.18); }
+button.primary { border-radius: 12px; box-shadow: 0 4px 14px rgba(128,4,4,.25); font-weight: 600; }
+
+/* dialogs: soft cards, bottom sheets on phones */
+dialog { border-radius: 22px; box-shadow: 0 24px 70px rgba(30,0,0,.35); }
+dialog[open] { animation: pop .2s ease-out; }
+dialog::backdrop { background: rgba(30,6,8,.5); backdrop-filter: blur(2px); }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) {
+  dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; max-height: 92dvh; }
+  dialog[open] { animation: sheet .24s ease-out; }
+  dialog .card::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: -6px auto 12px; }
+}
+@keyframes sheet { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+#toast { background: #2a1214; color: #fbf3ea; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+@media (prefers-color-scheme: dark) { #toast { background: #fbf3ea; color: #2a1214; } }
+body.popup #vaultView .top { margin: -16px -16px 6px; }
+body.popup dialog { margin: auto; border-radius: 22px; }
