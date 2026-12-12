@@ -1,0 +1,155 @@
+// Keyhive content script: offers to fill logins on login pages and to save logins you type.
+// It never sees your vault; it asks the background for the logins that fit this site, and gets a password
+// only after you pick one. Its buttons live in a closed shadow DOM so the page can't read or click them.
+(() => {
+  if (window.__keyhive) return; window.__keyhive = true;
+  const send = (m) => chrome.runtime.sendMessage(m).catch(() => ({}));
+  const visible = (el) => !!el && el.isConnected && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  const isPw = (el) => el instanceof HTMLInputElement && el.type === "password";
+  const TEXTY = ["text", "email", "tel", ""];
+  const userish = (el) => el instanceof HTMLInputElement && TEXTY.includes(el.type) &&
+    (/username|email/.test(el.autocomplete) || /user|e-?mail|login|account|phone|mobile|identifier|\bid\b/i.test([el.name, el.id, el.placeholder, el.getAttribute("aria-label")].join(" ")));
+  const scope = (el) => (el && el.form) || document;
+  const pwFields = (root) => [...root.querySelectorAll("input[type=password]")].filter(visible);
+  function userFieldFor(pw) {
+    const inputs = [...scope(pw).querySelectorAll("input")].filter(visible);
+    for (let i = inputs.indexOf(pw) - 1; i >= 0; i--) if (TEXTY.includes(inputs[i].type)) return inputs[i];
+    return document.querySelector('input[autocomplete~="username"]');
+  }
+  function setVal(el, v) {
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function fill(user, pw, anchor) {
+    const pwEl = isPw(anchor) ? anchor : pwFields(scope(anchor))[0] || pwFields(document)[0];
+    const userEl = pwEl ? userFieldFor(pwEl) : (anchor instanceof HTMLInputElement ? anchor : null);
+    if (userEl && user) setVal(userEl, user);
+    if (pwEl && pw) setVal(pwEl, pw);
+    lastSent = (user || "") + "\0" + (pw || ""); // don't offer to save what we just filled
+  }
+
+  // ---------- UI (closed shadow DOM) ----------
+  const host = document.createElement("keyhive-ui");
+  host.style.cssText = "all:initial;position:fixed;z-index:2147483647;top:0;left:0;width:0;height:0";
+  const root = host.attachShadow({ mode: "closed" });
+  root.innerHTML = `<style>
+    :host { all: initial; }
+    .box { position: fixed; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b2433; background: #fff;
+      border: 1px solid #dfe3ec; border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); overflow: hidden; }
+    .hd { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-weight: 600; background: #1b2433; color: #fff; font-size: 13px; }
+    .hex { width: 16px; height: 16px; background: #f5b301; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+    .it { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px; cursor: pointer; font: inherit; color: inherit; border-top: 1px solid #eef0f5; }
+    .it:hover, .it:focus { background: #f1f5ff; outline: none; }
+    .it small { display: block; color: #66708a; }
+    .msg { padding: 10px 12px; }
+    .row { display: flex; gap: 6px; padding: 0 12px 12px; flex-wrap: wrap; }
+    button.b { font: inherit; border-radius: 8px; border: 1px solid #dfe3ec; background: #fff; padding: 6px 12px; cursor: pointer; color: #1b2433; }
+    button.p { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+    .x { margin-left: auto; background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
+    @media (prefers-color-scheme: dark) { .box { background: #1a212d; color: #e8ecf3; border-color: #2a3342; } .it { border-color: #2a3342; } .it:hover { background: #24304a; } button.b { background: #1a212d; color: #e8ecf3; border-color: #2a3342; } button.p { background: #5b8cff; border-color: #5b8cff; color: #fff; } }
+  </style><div class="box" id="dd" hidden></div><div class="box" id="bar" hidden style="top:16px;right:16px;width:320px"></div>`;
+  const dd = root.getElementById("dd"), bar = root.getElementById("bar");
+  const mount = () => { if (!host.isConnected) document.documentElement.appendChild(host); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const header = (onClose) => { const h = el("div", "hd"); h.append(el("span", "hex"), el("span", null, "Keyhive")); if (onClose) { const x = el("button", "x", "×"); x.title = "Close"; x.onclick = onClose; h.append(x); } return h; };
+  dd.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the field
+
+  // ---------- fill dropdown ----------
+  let ddFor = null, lockedShown = false;
+  function hideDd() { dd.hidden = true; ddFor = null; }
+  function placeDd(input) {
+    const r = input.getBoundingClientRect();
+    dd.style.left = Math.max(8, Math.min(r.left, innerWidth - 300)) + "px";
+    dd.style.top = Math.min(r.bottom + 4, innerHeight - 60) + "px";
+    dd.style.width = Math.max(240, Math.min(r.width, 320)) + "px";
+  }
+  async function offer(input) {
+    const r = await send({ type: "lookup" });
+    if (document.activeElement !== input) return;
+    dd.innerHTML = "";
+    if (r.locked) {
+      if (!r.hasVault || lockedShown || !isPw(input)) return;
+      lockedShown = true;
+      dd.append(header(hideDd)); dd.append(el("div", "msg", "Keyhive is locked."));
+      const row = el("div", "row"), b = el("button", "b p", "Unlock"); b.onclick = async () => { const o = await send({ type: "openPopup" }); hideDd(); if (!o.ok) showNote("Click the Keyhive icon in your toolbar to unlock."); };
+      row.append(b); dd.append(row);
+    } else if (r.items && r.items.length) {
+      dd.append(header(null));
+      for (const it of r.items) {
+        const b = el("button", "it", it.user || "(no username)"); b.append(el("small", null, it.site));
+        b.onclick = async () => { const f = await send({ type: "fill", id: it.id }); hideDd(); if (f.pw != null) fill(f.user, f.pw, input); };
+        dd.append(b);
+      }
+    } else return;
+    mount(); placeDd(input); dd.hidden = false; ddFor = input;
+  }
+  document.addEventListener("focusin", (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement) || !visible(t)) return;
+    if (isPw(t) || (userish(t) || (TEXTY.includes(t.type) && pwFields(scope(t)).length && userFieldFor(pwFields(scope(t))[0]) === t))) offer(t);
+  }, true);
+  document.addEventListener("focusout", () => setTimeout(() => { if (ddFor && document.activeElement !== ddFor) hideDd(); }, 150), true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideDd(); }, true);
+  addEventListener("scroll", () => { if (ddFor) placeDd(ddFor); }, true);
+  addEventListener("resize", () => { if (ddFor) placeDd(ddFor); });
+
+  // ---------- capture logins you type ----------
+  let lastSent = "";
+  function capture(from) {
+    let pws = pwFields(scope(from)).filter(p => p.value);
+    if (!pws.length) pws = pwFields(document).filter(p => p.value);
+    if (!pws.length) return;
+    const pw = pws.length >= 3 ? pws[1] : pws[0]; // "change password" forms: old, new, confirm
+    const u = userFieldFor(pws[0]); const username = u && !isPw(u) ? u.value.trim() : "";
+    const key = username + "\0" + pw.value; if (key === lastSent) return; lastSent = key;
+    send({ type: "captured", username, password: pw.value }).then(r => { if (r && r.ok) setTimeout(checkPending, 1200); });
+  }
+  const SUBMITTY = /log ?in|sign ?(in|up|on)|continue|next|submit|register|create|join|save|enter|confirm/i;
+  document.addEventListener("submit", (e) => capture(e.target), true);
+  document.addEventListener("click", (e) => {
+    const b = e.target instanceof Element && e.target.closest("button, input[type=submit], input[type=button], [role=button]");
+    if (!b || !pwFields(document).some(p => p.value)) return;
+    if (b.type === "submit" || SUBMITTY.test([b.textContent, b.value, b.getAttribute("aria-label")].join(" "))) capture(b);
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement && pwFields(document).some(p => p.value)) capture(e.target); }, true);
+  document.addEventListener("change", (e) => { // username typed on a page with no password box (two-step logins)
+    const t = e.target;
+    if (t instanceof HTMLInputElement && userish(t) && t.value.trim() && !pwFields(document).length) send({ type: "hint", username: t.value.trim() });
+  }, true);
+
+  // ---------- "Save login?" bar ----------
+  function closeBar() { bar.hidden = true; bar.innerHTML = ""; }
+  function showNote(text) { bar.innerHTML = ""; bar.append(header(closeBar), el("div", "msg", text)); mount(); bar.hidden = false; setTimeout(closeBar, 6000); }
+  async function checkPending() {
+    if (!bar.hidden) return;
+    const r = await send({ type: "pending" });
+    if (!r || !r.show) return;
+    bar.innerHTML = "";
+    bar.append(header(async () => { closeBar(); await send({ type: "dismiss" }); }));
+    const m = el("div", "msg"); m.append(el("div", null, (r.mode === "update" ? "Update password for " : "Save login for ") + r.host + "?"));
+    m.append(el("small", null, r.username ? "Username: " + r.username : "No username found. You can add it later in Keyhive."));
+    m.lastChild.style.color = "#66708a";
+    const row = el("div", "row");
+    const save = el("button", "b p", r.mode === "update" ? "Update" : "Save");
+    save.onclick = async () => {
+      const s = await send({ type: "save" });
+      if (s.locked) showNote(s.opened ? "Unlock Keyhive to finish saving." : "Click the Keyhive icon in your toolbar and unlock. Your login will be saved then.");
+      else if (s.result) showNote(s.result === "updated" ? "Password updated ✓" : "Saved to Keyhive ✓");
+      else closeBar();
+    };
+    const later = el("button", "b", "Not now"); later.onclick = async () => { closeBar(); await send({ type: "dismiss" }); };
+    const never = el("button", "b", "Never for this site"); never.onclick = async () => { closeBar(); await send({ type: "dismiss", never: true }); };
+    row.append(save, later, never); bar.append(m, row); mount(); bar.hidden = false;
+  }
+  checkPending();
+
+  // ---------- fill requested from the Keyhive popup ----------
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg.type !== "doFill" || sender.id !== chrome.runtime.id) return;
+    const here = location.hostname.replace(/^www\./, "");
+    if (msg.host && !(here === msg.host || here.endsWith("." + msg.host) || msg.host.endsWith("." + here))) return reply({ ok: false });
+    const a = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
+    fill(msg.user, msg.pw, a); reply({ ok: true });
+  });
+})();

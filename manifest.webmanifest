@@ -1,6 +1,6 @@
 {
-  "name": "My Vault",
-  "short_name": "My Vault",
+  "name": "Keyhive",
+  "short_name": "Keyhive",
   "description": "Your own encrypted password manager.",
   "start_url": "./",
   "scope": "./",

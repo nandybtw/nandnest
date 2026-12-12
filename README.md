@@ -1,9 +1,21 @@
-# My Vault
+# Keyhive 🐝
 
-A password manager you own. It runs in the browser, installs like an app on your phone and computer, works offline, and can sync between devices with end-to-end encryption.
+A password manager you own (formerly "Keyhive"). It runs in the browser, installs like an app on your phone and computer, works offline, and can sync between devices with end-to-end encryption.
+
+## Chrome extension
+The `extension/` folder is the Keyhive Chrome extension. It has your full vault in the toolbar popup, offers to **save** logins when you sign up or log in, and **fills** them in when you click a password box. It shares the same encrypted format and GitHub sync as the web and phone app.
+
+Install (no Web Store needed): download `keyhive-extension.zip` and unzip it, or use the `extension` folder. Then open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked**, and pick the folder. Pin Keyhive from the puzzle-piece menu.
+
+How it stays safe:
+- Unlocking in the popup hands the key to the extension's background worker, kept in memory only (`chrome.storage.session`). It's forgotten when you press Lock, after 15 minutes idle, or when Chrome closes.
+- Websites never get your list. The page script only learns which usernames fit *that* site, and gets a password only when you pick one. Its buttons live in a closed shadow DOM that the page can't read or click.
+- Logins are matched to sites by domain, so a look-alike site isn't offered your Instagram password.
+- Rebuild after changing the web app: `./tools/build-extension.sh`.
 
 ## Files
-- `index.html`: the whole app
+- `index.html`, `app.css`, `app.js`: the app
+- `core.js`: encryption, sync and site matching, shared with the extension
 - `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-192.png`, `icon-512.png`: these let it install on a home screen and open with no internet
 
 ## What it does
@@ -12,7 +24,7 @@ A password manager you own. It runs in the browser, installs like an app on your
 - Strong password generator.
 - Folders (Social, Banking, Work, or your own) with quick filter buttons, and ★ favourites that stay at the top.
 - Coloured letter icons for each site. They're drawn on your device, so no site learns which accounts you have.
-- 2FA codes: paste a site's 2FA setup key and My Vault shows the 6-digit login code, like Google Authenticator.
+- 2FA codes: paste a site's 2FA setup key and Keyhive shows the 6-digit login code, like Google Authenticator.
 - Fingerprint / face unlock (More → Fingerprint / face unlock), per device. It uses a passkey with the WebAuthn PRF extension: your fingerprint, face or screen lock releases a secret that unlocks a locked copy of the vault key kept on that device. It needs iOS 18+ Safari, or Chrome on Android, Windows or Mac with a supported authenticator. Changing the master password switches it off until you set it up again.
 - Password health check (More → Password health check): a score out of 100, with weak, reused, old (over a year) and leaked passwords listed. Tap one to fix it.
 - Leak check uses Have I Been Pwned's private range lookup. Only the first 5 characters of each password's SHA-1 fingerprint are sent, never the password.

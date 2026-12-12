@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Copies the shared app files into extension/ and zips it. Run from the repo root.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cp index.html app.css core.js app.js icon.svg manifest.webmanifest icon-192.png extension/
+mkdir -p extension/icons
+rm -f keyhive-extension.zip
+(cd extension && zip -qr ../keyhive-extension.zip . -x '.*')
+echo "Built extension/ and keyhive-extension.zip"

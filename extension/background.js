@@ -1,0 +1,114 @@
+// Keyhive background worker. Holds the unlocked key in chrome.storage.session (memory only, never written
+// to disk, only readable by Keyhive's own pages) so it can fill and save logins while you browse.
+importScripts("core.js");
+const SESSION = "khSession", PENDING = "khPending", CAPTURED = "khCaptured", HINTS = "khHints", NEVER = "khNever";
+const LOCK_MINUTES = 15, CAPTURE_TTL = 3 * 60 * 1000;
+
+function bump() { chrome.alarms.create("lock", { delayInMinutes: LOCK_MINUTES }); }
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "lock") chrome.storage.session.remove(SESSION); });
+
+async function getSession() {
+  const s = (await chrome.storage.session.get(SESSION))[SESSION];
+  const blob = await store.init();
+  if (!s || !blob || s.salt !== blob.salt || s.iter !== blob.iter) return null;
+  try {
+    const key = await keyFromRaw(b64.from(s.raw));
+    return { key, salt: b64.from(s.salt), iter: s.iter, data: await decryptWithKey(key, blob) };
+  } catch { return null; }
+}
+async function saveSession(sess) { const blob = await encryptVault(sess.key, sess.salt, sess.iter, sess.data); await store.set(blob); return blob; }
+async function getMap(name) { return (await chrome.storage.session.get(name))[name] || {}; }
+async function setMap(name, v) { await chrome.storage.session.set({ [name]: v }); }
+
+function syncLater(sess) {
+  if (!sess.data.sync?.token) return;
+  syncOnce(sess, () => saveSession(sess)).catch(() => {}); // the app retries and reports problems
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  handle(msg, sender).then(reply, (e) => reply({ error: String(e && e.message || e) }));
+  return true;
+});
+
+async function handle(msg, sender) {
+  // Messages from websites come only from Keyhive's content script in the top frame of a tab.
+  const fromPage = !!sender.tab;
+  if (fromPage && sender.frameId !== 0) return { error: "frame" };
+  const host = fromPage ? hostOf(sender.url) : "";
+  const tabId = fromPage ? sender.tab.id : null;
+
+  switch (msg.type) {
+    case "activity": bump(); return { ok: true };
+
+    case "lookup": { // which saved logins fit this site (no passwords)
+      if (!fromPage || !host) return { items: [] };
+      const sess = await getSession();
+      if (!sess) return { locked: true, hasVault: !!store.get() };
+      bump();
+      return { items: sess.data.entries.filter(x => x.pw && entryMatchesHost(x, host)).map(x => ({ id: x.id, site: x.site, user: x.user || "" })) };
+    }
+
+    case "fill": { // the person picked a login in the dropdown on this page
+      if (!fromPage) return { error: "nope" };
+      const sess = await getSession(); if (!sess) return { locked: true };
+      const x = sess.data.entries.find(e => e.id === msg.id);
+      if (!x || !entryMatchesHost(x, host)) return { error: "nomatch" };
+      bump();
+      return { user: x.user || "", pw: x.pw || "" };
+    }
+
+    case "openPopup": { try { await chrome.action.openPopup(); return { ok: true }; } catch { return { ok: false }; } }
+
+    case "hint": { // a username typed on this site (for two-step logins where the password comes on the next page)
+      if (!fromPage || !msg.username) return {};
+      const h = await getMap(HINTS); h[baseDomain(host)] = { username: msg.username, time: Date.now() }; await setMap(HINTS, h);
+      return {};
+    }
+
+    case "captured": { // a login form was submitted
+      if (!fromPage || !host || !msg.password) return {};
+      const never = (await chrome.storage.local.get(NEVER))[NEVER] || [];
+      if (never.includes(baseDomain(host))) return { ignored: true };
+      let username = msg.username || "";
+      if (!username) { const h = (await getMap(HINTS))[baseDomain(host)]; if (h && Date.now() - h.time < 10 * 60 * 1000) username = h.username; }
+      const c = await getMap(CAPTURED); c[tabId] = { host, username, password: msg.password, time: Date.now() }; await setMap(CAPTURED, c);
+      return { ok: true };
+    }
+
+    case "pending": { // should this page show "Save login?"
+      if (!fromPage) return {};
+      const c = await getMap(CAPTURED), item = c[tabId];
+      if (!item || Date.now() - item.time > CAPTURE_TTL || baseDomain(item.host) !== baseDomain(host)) return {};
+      const sess = await getSession();
+      if (sess) {
+        const same = sess.data.entries.find(x => entryMatchesHost(x, item.host) && (x.user || "").toLowerCase() === item.username.toLowerCase());
+        if (same && same.pw === item.password) { delete c[tabId]; await setMap(CAPTURED, c); return {}; }
+        return { show: true, host: item.host, username: item.username, mode: same ? "update" : "save" };
+      }
+      return { show: true, host: item.host, username: item.username, mode: "save", locked: true };
+    }
+
+    case "save": {
+      const c = await getMap(CAPTURED), item = c[tabId];
+      if (!item) return { error: "gone" };
+      delete c[tabId]; await setMap(CAPTURED, c);
+      const sess = await getSession();
+      if (!sess) { // keep it until Keyhive is unlocked
+        const p = (await chrome.storage.session.get(PENDING))[PENDING] || []; p.push(item);
+        await chrome.storage.session.set({ [PENDING]: p });
+        let opened = false; try { await chrome.action.openPopup(); opened = true; } catch {}
+        return { locked: true, opened };
+      }
+      const result = applySave(sess.data, item);
+      await saveSession(sess); bump(); syncLater(sess);
+      return { result };
+    }
+
+    case "dismiss": {
+      const c = await getMap(CAPTURED), item = c[tabId]; delete c[tabId]; await setMap(CAPTURED, c);
+      if (msg.never && item) { const n = (await chrome.storage.local.get(NEVER))[NEVER] || []; n.push(baseDomain(item.host)); await chrome.storage.local.set({ [NEVER]: [...new Set(n)] }); }
+      return { ok: true };
+    }
+  }
+  return { error: "unknown" };
+}

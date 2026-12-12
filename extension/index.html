@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1b2433">
+<title>Keyhive</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Keyhive">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- Create vault -->
+<section id="setupView" class="wrap center hidden">
+  <div class="card narrow">
+    <h1>Create your vault</h1>
+    <p class="muted">Pick one master password. It unlocks everything else. It is never stored, and it cannot be recovered if you forget it, so write it down somewhere safe.</p>
+    <form id="setupForm" autocomplete="off">
+      <label for="setupPw">Master password (at least 12 characters)</label>
+      <input id="setupPw" type="password" autocomplete="new-password" required minlength="12">
+      <div class="strength"><div id="setupStrength"></div></div>
+      <label for="setupPw2">Type it again</label>
+      <input id="setupPw2" type="password" autocomplete="new-password" required>
+      <div class="error" id="setupErr"></div>
+      <button class="primary" style="width:100%;margin-top:6px" type="submit">Create vault</button>
+    </form>
+    <p class="muted" style="margin-top:14px">Already using Keyhive on another device?<br>
+      <button class="small" id="joinBtn" type="button">Get my vault from sync</button>
+      <button class="small" id="importFromSetup" type="button">Restore backup file</button></p>
+  </div>
+</section>
+
+<!-- Unlock -->
+<section id="unlockView" class="wrap center hidden">
+  <div class="card narrow">
+    <h1>Unlock your vault</h1>
+    <form id="unlockForm" autocomplete="off">
+      <label for="unlockPw">Master password</label>
+      <input id="unlockPw" type="password" autocomplete="current-password" required>
+      <div class="error" id="unlockErr"></div>
+      <button class="primary" style="width:100%;margin-top:6px" type="submit" id="unlockBtn">Unlock</button>
+    </form>
+    <button type="button" id="bioUnlockBtn" class="hidden" style="width:100%;margin-top:10px">Unlock with fingerprint / face</button>
+  </div>
+</section>
+
+<!-- Vault -->
+<section id="vaultView" class="wrap hidden">
+  <div class="top">
+    <div class="row between">
+      <h1>Keyhive</h1>
+      <div class="row">
+        <button class="small" id="genBtn" type="button">Generator</button>
+        <button class="small" id="menuBtn" type="button">More</button>
+        <button class="small" id="syncBadge" type="button" title="Sync">Sync off</button>
+        <button class="small" id="lockBtn" type="button">Lock</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <input class="grow" id="search" type="search" placeholder="Search sites, usernames, folders, notes" autocomplete="off">
+      <button class="primary" id="addBtn" type="button">+ Add</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div id="list" class="list"></div>
+  <p class="muted" style="text-align:center;margin-top:24px">Locks itself after 5 minutes without activity.</p>
+</section>
+
+<!-- Entry editor -->
+<dialog id="entryDlg">
+  <form id="entryForm" class="card" method="dialog" autocomplete="off">
+    <h2 id="entryTitle">Add login</h2>
+    <label for="fSite">Site or app</label>
+    <input id="fSite" required placeholder="e.g. Instagram">
+    <label for="fUrl">Web address (optional)</label>
+    <input id="fUrl" type="text" inputmode="url" placeholder="instagram.com">
+    <label for="fUser">Username or email</label>
+    <input id="fUser" autocomplete="off">
+    <label for="fPw">Password</label>
+    <div class="row">
+      <input class="grow" id="fPw" type="password" autocomplete="off">
+      <button type="button" class="small" id="fPwShow">Show</button>
+      <button type="button" class="small" id="fPwGen">Generate</button>
+    </div>
+    <div class="strength"><div id="fStrength"></div></div>
+    <label for="fFolder">Folder (optional)</label>
+    <input id="fFolder" list="folderList" placeholder="e.g. Social, Banking, Work">
+    <datalist id="folderList"></datalist>
+    <label for="fTotp">2FA setup key (optional)</label>
+    <input id="fTotp" autocapitalize="characters" spellcheck="false" placeholder="The code a site shows under 'can't scan the QR code?'">
+    <div class="muted" style="font-size:.8rem;margin-top:4px">Lets Keyhive show the 6-digit login codes, like Google Authenticator.</div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="fFav"> ★ Favourite (shows at the top)</label>
+    <div class="error" id="entryErr"></div>
+    <label for="fNotes">Notes</label>
+    <textarea id="fNotes" placeholder="Security questions, recovery codes, anything else"></textarea>
+    <div class="row between" style="margin-top:16px">
+      <button type="button" class="danger" id="entryDelete">Delete</button>
+      <div class="row">
+        <button type="button" id="entryCancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Generator -->
+<dialog id="genDlg">
+  <div class="card">
+    <h2>Password generator</h2>
+    <div class="row">
+      <div class="grow gen-out" id="genOut"></div>
+      <button class="small" id="genRegen" type="button">New</button>
+      <button class="small primary" id="genCopy" type="button">Copy</button>
+    </div>
+    <label for="genLen">Length: <span id="genLenVal">20</span></label>
+    <input id="genLen" type="range" min="8" max="64" value="20">
+    <div class="checks">
+      <label><input type="checkbox" id="gUpper" checked> Capital letters</label>
+      <label><input type="checkbox" id="gLower" checked> Small letters</label>
+      <label><input type="checkbox" id="gDigits" checked> Numbers</label>
+      <label><input type="checkbox" id="gSymbols" checked> Symbols</label>
+      <label><input type="checkbox" id="gAmbig"> Skip look-alikes (O 0 l 1 I)</label>
+    </div>
+    <div class="row between" style="margin-top:16px">
+      <span class="muted" id="genBits"></span>
+      <div class="row">
+        <button type="button" id="genUse" class="hidden primary">Use this</button>
+        <button type="button" id="genClose">Close</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- More menu -->
+<dialog id="menuDlg">
+  <div class="card">
+    <h2>More</h2>
+    <button type="button" id="openTabBtn" style="width:100%;margin-bottom:8px">Open Keyhive in a full tab</button>
+    <button type="button" class="primary" id="healthBtn" style="width:100%;margin-bottom:12px">Password health check</button>
+    <p class="muted">Your vault is saved in this browser, and on your other devices if sync is on. Download a backup file now and then too. It is encrypted with your master password.</p>
+    <div class="row wrapflex">
+      <button type="button" id="exportBtn">Download backup</button>
+      <button type="button" id="importBtn">Restore backup</button>
+      <button type="button" id="csvBtn">Import from Chrome or another app</button>
+      <button type="button" id="changePwBtn">Change master password</button>
+    </div>
+    <div id="bioSection">
+    <h2 style="margin-top:20px">Fingerprint / face unlock</h2>
+    <p class="muted" id="bioInfo"></p>
+    <div class="row wrapflex">
+      <button type="button" id="bioSetupBtn">Turn on for this device</button>
+      <button type="button" class="danger hidden" id="bioOffBtn">Turn off on this device</button>
+    </div>
+    </div>
+    <h2 style="margin-top:20px">Sync between devices</h2>
+    <p class="muted" id="syncInfo"></p>
+    <div class="row wrapflex">
+      <button type="button" id="syncSetupBtn">Set up sync</button>
+      <button type="button" id="syncNowBtn">Sync now</button>
+      <button type="button" class="danger" id="syncOffBtn">Turn off sync on this device</button>
+    </div>
+    <div class="row between" style="margin-top:16px">
+      <button type="button" class="danger" id="wipeBtn">Erase vault from this device</button>
+      <button type="button" id="menuClose">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Change master password -->
+<dialog id="pwDlg">
+  <form id="pwForm" class="card" method="dialog" autocomplete="off">
+    <h2>Change master password</h2>
+    <label for="pwOld">Current master password</label>
+    <input id="pwOld" type="password" required>
+    <label for="pwNew">New master password (at least 12 characters)</label>
+    <input id="pwNew" type="password" required minlength="12">
+    <div class="strength"><div id="pwStrength"></div></div>
+    <label for="pwNew2">Type it again</label>
+    <input id="pwNew2" type="password" required>
+    <div class="error" id="pwErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="pwCancel">Cancel</button>
+      <button type="submit" class="primary">Change</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sync setup (this device already has a vault) -->
+<dialog id="syncDlg">
+  <form id="syncForm" class="card" method="dialog" autocomplete="off">
+    <h2>Set up sync</h2>
+    <p class="muted">Sync keeps an encrypted copy of your vault in a private spot in your GitHub account (a "secret gist"). It is locked with your master password, so GitHub can't read it.</p>
+    <ol class="muted" style="padding-left:20px">
+      <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li>
+      <li>Set Expiration to "No expiration" or a year. Only the "gist" box should be ticked.</li>
+      <li>Press "Generate token", copy the code that starts with ghp_, and paste it here.</li>
+    </ol>
+    <label for="syncToken">GitHub sync code</label>
+    <input id="syncToken" required placeholder="ghp_..." autocapitalize="off" spellcheck="false">
+    <div class="error" id="syncErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="syncCancel">Cancel</button>
+      <button type="submit" class="primary" id="syncSave">Turn on sync</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Join from sync (new device) -->
+<dialog id="joinDlg">
+  <form id="joinForm" class="card" method="dialog" autocomplete="off">
+    <h2>Get my vault from sync</h2>
+    <p class="muted">Paste the same GitHub sync code you used on your other device. (Lost it? Make a new one at <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">GitHub</a> with only "gist" ticked.)</p>
+    <label for="joinToken">GitHub sync code</label>
+    <input id="joinToken" required placeholder="ghp_..." autocapitalize="off" spellcheck="false">
+    <div class="error" id="joinErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="joinCancel">Cancel</button>
+      <button type="submit" class="primary" id="joinGo">Get vault</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Remote vault has a different master password -->
+<dialog id="rekeyDlg">
+  <form id="rekeyForm" class="card" method="dialog" autocomplete="off">
+    <h2>Master password changed</h2>
+    <p class="muted">Your synced vault was changed to a new master password on another device. Type the new master password to keep syncing. This device will use it from now on.</p>
+    <label for="rekeyPw">New master password</label>
+    <input id="rekeyPw" type="password" required>
+    <div class="error" id="rekeyErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="rekeyCancel">Later</button>
+      <button type="submit" class="primary">Continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Biometric setup -->
+<dialog id="bioDlg">
+  <form id="bioForm" class="card" method="dialog" autocomplete="off">
+    <h2>Fingerprint / face unlock</h2>
+    <p class="muted">Type your master password once. Then your phone or computer asks for your fingerprint, face or screen lock. After that you can unlock with just that on this device. You'll still need your master password if this device changes, so keep remembering it.</p>
+    <label for="bioPw">Master password</label>
+    <input id="bioPw" type="password" required>
+    <div class="error" id="bioErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="bioCancel">Cancel</button>
+      <button type="submit" class="primary" id="bioGo">Continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Health -->
+<dialog id="healthDlg">
+  <div class="card">
+    <h2>Password health</h2>
+    <div id="healthScore" style="font-size:1.6rem;font-weight:700"></div>
+    <p class="muted" id="healthSummary"></p>
+    <div id="healthList"></div>
+    <div class="card" style="background:var(--bg);margin-top:14px;padding:14px">
+      <strong>Check for leaked passwords</strong>
+      <p class="muted" style="margin:6px 0 10px">Checks each password against billions leaked in past data breaches (Have I Been Pwned). Your passwords never leave this device: only the first 5 characters of a scrambled fingerprint of each one are sent, so nobody can work out the password.</p>
+      <button type="button" id="leakBtn">Check for leaks</button>
+      <span class="muted" id="leakStatus" style="margin-left:8px"></span>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" id="healthClose">Close</button></div>
+  </div>
+</dialog>
+
+<!-- Confirm -->
+<dialog id="confirmDlg">
+  <div class="card">
+    <h2 id="confirmTitle">Are you sure?</h2>
+    <p class="muted" id="confirmText"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="confirmNo">Cancel</button>
+      <button type="button" class="primary" id="confirmYes">Yes</button>
+    </div>
+  </div>
+</dialog>
+
+<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<input type="file" id="csvFile" accept=".csv,text/csv" class="hidden">
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
