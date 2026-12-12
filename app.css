@@ -57,6 +57,7 @@
   .strength > div { height: 100%; width: 0; transition: width .2s; }
   .gen-out { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; overflow-wrap: anywhere; }
   dialog { border: none; border-radius: var(--radius); padding: 0; width: min(560px, 94vw); background: var(--card); color: var(--ink); }
+  dialog { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
   dialog::backdrop { background: rgba(0,0,0,.45); }
   dialog .card { border: none; }
   .checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; }
@@ -76,3 +77,8 @@ body.popup { width: 390px; min-height: 520px; }
 body.popup .center { min-height: 500px; }
 body.popup .wrap { padding: 12px; }
 body.popup dialog { width: 370px; max-height: 560px; }
+@media (max-width: 440px) {
+  .top .row.between { flex-wrap: wrap; row-gap: 8px; }
+  .top .row.between > .row { width: 100%; }
+  .top .row.between > .row > button { flex: 1; }
+}

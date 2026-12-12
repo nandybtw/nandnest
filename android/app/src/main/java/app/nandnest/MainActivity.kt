@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.view.autofill.AutofillManager
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -23,6 +24,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
@@ -80,7 +83,18 @@ class MainActivity : FragmentActivity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "NandNestAndroid")
-        setContentView(web)
+        // Android 15 draws apps edge to edge, under the status bar, the navigation bar and the
+        // keyboard. Pad the page by those areas so nothing hides behind them, and so the page
+        // shrinks (and scrolls to the field you're typing in) when the keyboard opens.
+        val root = FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(-1, -1)) }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+        root.setBackgroundColor(0xFF1B2433.toInt())
+        setContentView(root)
         web.loadUrl("https://$ORIGIN_HOST/assets/index.html")
     }
 
