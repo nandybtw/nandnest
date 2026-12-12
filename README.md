@@ -13,6 +13,16 @@ How it stays safe:
 - Logins are matched to sites by domain, so a look-alike site isn't offered your Instagram password.
 - Rebuild after changing the web app: `./tools/build-extension.sh`.
 
+## Android app
+The `android/` folder is the Keyhive Android app. It shows the same vault screens (the web app runs inside it) and adds:
+- **Autofill in apps and Chrome:** it fills logins in apps like Instagram or banking apps, and in Chrome, using Android's autofill system. It offers to save new logins too.
+- **Fingerprint unlock** through Android's own fingerprint screen. The key is protected by the phone's secure hardware.
+- No screenshots of the app, sensitive clipboard, and the key is kept in memory for 5 minutes only.
+
+GitHub Actions builds it on every change (`.github/workflows/android.yml`). Download `Keyhive.apk` from the **android-latest** release. To install updates over the old version, the repo needs the secrets `KEYHIVE_KEYSTORE_B64` and `KEYHIVE_KEYSTORE_PASSWORD`.
+
+After installing: open Keyhive → More → **Turn on Keyhive autofill**. In Chrome, also turn on Settings → Autofill services → "Autofill using another service".
+
 ## Files
 - `index.html`, `app.css`, `app.js`: the app
 - `core.js`: encryption, sync and site matching, shared with the extension
