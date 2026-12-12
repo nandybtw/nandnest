@@ -121,6 +121,7 @@
       <div class="error" id="unlockErr"></div>
       <button class="primary" style="width:100%;margin-top:6px" type="submit" id="unlockBtn">Unlock</button>
     </form>
+    <button type="button" id="bioUnlockBtn" class="hidden" style="width:100%;margin-top:10px">Unlock with fingerprint / face</button>
   </div>
 </section>
 
@@ -223,6 +224,12 @@
       <button type="button" id="csvBtn">Import from Chrome or another app</button>
       <button type="button" id="changePwBtn">Change master password</button>
     </div>
+    <h2 style="margin-top:20px">Fingerprint / face unlock</h2>
+    <p class="muted" id="bioInfo"></p>
+    <div class="row wrapflex">
+      <button type="button" id="bioSetupBtn">Turn on for this device</button>
+      <button type="button" class="danger hidden" id="bioOffBtn">Turn off on this device</button>
+    </div>
     <h2 style="margin-top:20px">Sync between devices</h2>
     <p class="muted" id="syncInfo"></p>
     <div class="row wrapflex">
@@ -302,6 +309,21 @@
     <div class="row" style="justify-content:flex-end;margin-top:8px">
       <button type="button" id="rekeyCancel">Later</button>
       <button type="submit" class="primary">Continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Biometric setup -->
+<dialog id="bioDlg">
+  <form id="bioForm" class="card" method="dialog" autocomplete="off">
+    <h2>Fingerprint / face unlock</h2>
+    <p class="muted">Type your master password once. Then your phone or computer asks for your fingerprint, face or screen lock. After that you can unlock with just that on this device. You'll still need your master password if this device changes, so keep remembering it.</p>
+    <label for="bioPw">Master password</label>
+    <input id="bioPw" type="password" required>
+    <div class="error" id="bioErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="bioCancel">Cancel</button>
+      <button type="submit" class="primary" id="bioGo">Continue</button>
     </div>
   </form>
 </dialog>
@@ -477,6 +499,7 @@ function lock() {
   $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = "";
   clearTimeout(lockTimer); clearTimeout(otpTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
   setSyncBadge("off");
+  $("bioUnlockBtn").classList.toggle("hidden", !bioUsable());
   show(loadBlob() ? "unlockView" : "setupView");
 }
 function bumpLock() { if (!session) return; clearTimeout(lockTimer); lockTimer = setTimeout(() => { lock(); toast("Locked after 5 minutes idle"); }, AUTO_LOCK_MS); }
@@ -737,6 +760,91 @@ $("pwForm").addEventListener("submit", async (e) => {
 $("wipeBtn").onclick = async () => {
   if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. A synced copy on GitHub is not touched.", "Erase"))) return;
   localStorage.removeItem(STORE_KEY); lock(); toast("Vault erased");
+};
+
+// ---------- fingerprint / face unlock (WebAuthn PRF) ----------
+// A passkey on this device produces a secret (PRF) only after your fingerprint/face/screen lock.
+// That secret encrypts a copy of the vault key, kept on this device only (never synced).
+const BIO_KEY = "myvault.bio";
+const bioLoad = () => { try { return JSON.parse(localStorage.getItem(BIO_KEY)); } catch { return null; } };
+function bioUsable() {
+  const bio = bioLoad(), blob = loadBlob();
+  if (!bio || !blob) return false;
+  if (bio.vaultSalt !== blob.salt || bio.iter !== blob.iter) { localStorage.removeItem(BIO_KEY); return false; } // master password changed
+  return true;
+}
+async function prfKey(prfOut) {
+  const base = await crypto.subtle.importKey("raw", prfOut, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("myvault-bio-v1"), info: new Uint8Array() }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function prfEval(credId, prfSalt) {
+  const cred = await navigator.credentials.get({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, timeout: 60000,
+    allowCredentials: [{ type: "public-key", id: credId }], userVerification: "required",
+    extensions: { prf: { eval: { first: prfSalt } } } } });
+  const out = cred.getClientExtensionResults().prf?.results?.first;
+  if (!out) throw new Error("noprf");
+  return out;
+}
+function bioRefreshMenu() {
+  const on = bioUsable();
+  $("bioInfo").textContent = !window.PublicKeyCredential ? "This browser doesn't support fingerprint/face unlock." :
+    on ? "On. You can unlock this device with your fingerprint, face or screen lock." : "Unlock with your fingerprint, face or screen lock instead of typing your master password on this device.";
+  $("bioSetupBtn").classList.toggle("hidden", on || !window.PublicKeyCredential);
+  $("bioOffBtn").classList.toggle("hidden", !on);
+}
+$("menuBtn").addEventListener("click", bioRefreshMenu);
+$("syncBadge").addEventListener("click", bioRefreshMenu);
+$("bioSetupBtn").onclick = () => { $("menuDlg").close(); $("bioForm").reset(); $("bioErr").textContent = ""; $("bioDlg").showModal(); };
+$("bioCancel").onclick = () => $("bioDlg").close();
+$("bioOffBtn").onclick = () => { localStorage.removeItem(BIO_KEY); bioRefreshMenu(); toast("Fingerprint/face unlock turned off here"); };
+$("bioForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = $("bioPw").value, blob = loadBlob();
+  $("bioErr").textContent = "Checking…"; $("bioGo").disabled = true;
+  try {
+    try { await decryptVault(pw, blob); } catch { $("bioErr").textContent = "That master password is wrong."; return; }
+    $("bioErr").textContent = "Follow your device's prompt…";
+    const prfSalt = crypto.getRandomValues(new Uint8Array(32));
+    let cred;
+    try {
+      cred = await navigator.credentials.create({ publicKey: {
+        rp: { name: "My Vault", id: location.hostname },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "My Vault unlock", displayName: "My Vault unlock" },
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        timeout: 60000, extensions: { prf: { eval: { first: prfSalt } } } } });
+    } catch (err) { $("bioErr").textContent = err.name === "NotAllowedError" ? "Cancelled. Try again when you're ready." : "This device couldn't set it up (" + err.name + ")."; return; }
+    const ext = cred.getClientExtensionResults().prf;
+    if (!ext || ext.enabled === false) { $("bioErr").textContent = "Sorry, this device or browser can't do fingerprint/face unlock for web apps yet. On iPhone it needs iOS 18 or newer in Safari; on Android, Chrome."; return; }
+    const credId = new Uint8Array(cred.rawId);
+    const out = ext.results?.first || await prfEval(credId, prfSalt);
+    const wrap = await prfKey(out);
+    const base = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+    const raw = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: b64.from(blob.salt), iterations: blob.iter }, base, 256);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrap, raw);
+    localStorage.setItem(BIO_KEY, JSON.stringify({ v: 1, credId: b64.to(credId), prfSalt: b64.to(prfSalt), iv: b64.to(iv), ct: b64.to(ct), vaultSalt: blob.salt, iter: blob.iter }));
+    $("bioDlg").close(); toast("Done! Next time, unlock with your fingerprint or face.");
+  } catch (err) { $("bioErr").textContent = err.message === "noprf" ? "Sorry, this device can't do fingerprint/face unlock for web apps yet." : "Something went wrong (" + (err.name || err.message) + ")."; }
+  finally { $("bioGo").disabled = false; $("bioPw").value = ""; }
+});
+$("bioUnlockBtn").onclick = async () => {
+  const bio = bioLoad(), blob = loadBlob();
+  $("unlockErr").textContent = "Follow your device's prompt…";
+  try {
+    const out = await prfEval(b64.from(bio.credId), b64.from(bio.prfSalt));
+    const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.from(bio.iv) }, await prfKey(out), b64.from(bio.ct));
+    const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    const data = await decryptWithKey(key, blob);
+    session = { key, salt: b64.from(blob.salt), iter: blob.iter, data };
+    if (!Array.isArray(session.data.entries)) session.data.entries = [];
+    $("unlockErr").textContent = ""; openVault();
+  } catch (err) {
+    session = null;
+    $("unlockErr").textContent = err.name === "NotAllowedError" ? "Cancelled. Use your master password, or try again." : "Fingerprint/face unlock didn't work. Use your master password.";
+  }
 };
 
 // ---------- password health ----------

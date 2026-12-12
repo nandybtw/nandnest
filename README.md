@@ -13,6 +13,7 @@ A password manager you own. It runs in the browser, installs like an app on your
 - Folders (Social, Banking, Work, or your own) with quick filter buttons, and ★ favourites that stay at the top.
 - Coloured letter icons for each site. They're drawn on your device, so no site learns which accounts you have.
 - 2FA codes: paste a site's 2FA setup key and My Vault shows the 6-digit login code, like Google Authenticator.
+- Fingerprint / face unlock (More → Fingerprint / face unlock), per device. It uses a passkey with the WebAuthn PRF extension: your fingerprint, face or screen lock releases a secret that unlocks a locked copy of the vault key kept on that device. It needs iOS 18+ Safari, or Chrome on Android, Windows or Mac with a supported authenticator. Changing the master password switches it off until you set it up again.
 - Password health check (More → Password health check): a score out of 100, with weak, reused, old (over a year) and leaked passwords listed. Tap one to fix it.
 - Leak check uses Have I Been Pwned's private range lookup. Only the first 5 characters of each password's SHA-1 fingerprint are sent, never the password.
 - Import from Chrome, Edge, Firefox, Bitwarden, LastPass and most apps that export a passwords CSV. Duplicates are skipped. Delete the CSV afterwards, since it isn't encrypted.
