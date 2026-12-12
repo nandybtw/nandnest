@@ -1,6 +1,6 @@
 # NandNest 🪺
 
-A password manager you own (formerly "My Vault", then "Keyhive"). It runs in the browser, installs like an app on your phone and computer, works offline, and can sync between devices with end-to-end encryption.
+A password manager you own. It runs in the browser, installs like an app on your phone and computer, works offline, and can sync between devices with end-to-end encryption.
 
 ## Chrome extension
 The `extension/` folder is the NandNest Chrome extension. It has your full vault in the toolbar popup, offers to **save** logins when you sign up or log in, and **fills** them in when you click a password box. It shares the same encrypted format and GitHub sync as the web and phone app.
