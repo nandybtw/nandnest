@@ -1,4 +1,4 @@
-package app.keyhive
+package app.nandnest
 
 import android.annotation.SuppressLint
 import android.app.assist.AssistStructure
@@ -26,11 +26,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
-/** The Keyhive app: the same vault screens as the website, plus a bridge to Android autofill. */
+/** The NandNest app: the same vault screens as the website, plus a bridge to Android autofill. */
 class MainActivity : FragmentActivity() {
     companion object {
-        const val EXTRA_AUTH = "keyhive_autofill_auth"
-        const val EXTRA_SAVE = "keyhive_autofill_save"
+        const val EXTRA_AUTH = "nandnest_autofill_auth"
+        const val EXTRA_SAVE = "nandnest_autofill_save"
         private const val ORIGIN_HOST = "appassets.androidplatform.net"
     }
 
@@ -79,14 +79,14 @@ class MainActivity : FragmentActivity() {
                 return true
             }
         }
-        web.addJavascriptInterface(Bridge(), "KeyhiveAndroid")
+        web.addJavascriptInterface(Bridge(), "NandNestAndroid")
         setContentView(web)
         web.loadUrl("https://$ORIGIN_HOST/assets/index.html")
     }
 
     private fun js(code: String) = main.post { if (!isFinishing) web.evaluateJavascript(code, null) }
 
-    /** Called after you unlock when Android asked Keyhive to fill another app. */
+    /** Called after you unlock when Android asked NandNest to fill another app. */
     private fun finishAutofillAuth() {
         @Suppress("DEPRECATION")
         val structure: AssistStructure? = if (Build.VERSION.SDK_INT >= 33)
@@ -114,7 +114,7 @@ class MainActivity : FragmentActivity() {
         }
         @JavascriptInterface fun copy(text: String, sensitive: Boolean) = main.post {
             val cm = getSystemService(ClipboardManager::class.java)
-            val clip = ClipData.newPlainText("Keyhive", text)
+            val clip = ClipData.newPlainText("NandNest", text)
             if (sensitive) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
             cm.setPrimaryClip(clip)
             if (sensitive) main.postDelayed({
@@ -123,7 +123,7 @@ class MainActivity : FragmentActivity() {
         }
         @JavascriptInterface fun saveBackup(json: String) = main.post {
             pendingBackup = json
-            createDoc.launch("keyhive-backup-" + java.time.LocalDate.now() + ".json")
+            createDoc.launch("nandnest-backup-" + java.time.LocalDate.now() + ".json")
         }
         @JavascriptInterface fun autofillEnabled(): Boolean =
             getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true

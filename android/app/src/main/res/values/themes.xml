@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Keyhive" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.NandNest" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">#1b2433</item>
         <item name="android:navigationBarColor">#f4f6fa</item>
         <item name="android:windowBackground">@color/bg</item>

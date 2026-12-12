@@ -4,6 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 cp index.html app.css core.js app.js icon.svg manifest.webmanifest icon-192.png extension/
 mkdir -p extension/icons
-rm -f keyhive-extension.zip
-(cd extension && zip -qr ../keyhive-extension.zip . -x '.*')
-echo "Built extension/ and keyhive-extension.zip"
+rm -f nandnest-extension.zip
+(cd extension && zip -qr ../nandnest-extension.zip . -x '.*')
+echo "Built extension/ and nandnest-extension.zip"

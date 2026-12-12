@@ -1,11 +1,11 @@
-# Keyhive 🐝
+# NandNest 🪺
 
-A password manager you own (formerly "Keyhive"). It runs in the browser, installs like an app on your phone and computer, works offline, and can sync between devices with end-to-end encryption.
+A password manager you own (formerly "My Vault", then "Keyhive"). It runs in the browser, installs like an app on your phone and computer, works offline, and can sync between devices with end-to-end encryption.
 
 ## Chrome extension
-The `extension/` folder is the Keyhive Chrome extension. It has your full vault in the toolbar popup, offers to **save** logins when you sign up or log in, and **fills** them in when you click a password box. It shares the same encrypted format and GitHub sync as the web and phone app.
+The `extension/` folder is the NandNest Chrome extension. It has your full vault in the toolbar popup, offers to **save** logins when you sign up or log in, and **fills** them in when you click a password box. It shares the same encrypted format and GitHub sync as the web and phone app.
 
-Install (no Web Store needed): download `keyhive-extension.zip` and unzip it, or use the `extension` folder. Then open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked**, and pick the folder. Pin Keyhive from the puzzle-piece menu.
+Install (no Web Store needed): download `nandnest-extension.zip` and unzip it, or use the `extension` folder. Then open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked**, and pick the folder. Pin NandNest from the puzzle-piece menu.
 
 How it stays safe:
 - Unlocking in the popup hands the key to the extension's background worker, kept in memory only (`chrome.storage.session`). It's forgotten when you press Lock, after 15 minutes idle, or when Chrome closes.
@@ -14,14 +14,14 @@ How it stays safe:
 - Rebuild after changing the web app: `./tools/build-extension.sh`.
 
 ## Android app
-The `android/` folder is the Keyhive Android app. It shows the same vault screens (the web app runs inside it) and adds:
+The `android/` folder is the NandNest Android app. It shows the same vault screens (the web app runs inside it) and adds:
 - **Autofill in apps and Chrome:** it fills logins in apps like Instagram or banking apps, and in Chrome, using Android's autofill system. It offers to save new logins too.
 - **Fingerprint unlock** through Android's own fingerprint screen. The key is protected by the phone's secure hardware.
 - No screenshots of the app, sensitive clipboard, and the key is kept in memory for 5 minutes only.
 
-GitHub Actions builds it on every change (`.github/workflows/android.yml`). Download `Keyhive.apk` from the **android-latest** release. To install updates over the old version, the repo needs the secrets `KEYHIVE_KEYSTORE_B64` and `KEYHIVE_KEYSTORE_PASSWORD`.
+GitHub Actions builds it on every change (`.github/workflows/android.yml`). Download `NandNest.apk` from the **android-latest** release. To install updates over the old version, the repo needs the secrets `KEYHIVE_KEYSTORE_B64` and `KEYHIVE_KEYSTORE_PASSWORD`.
 
-After installing: open Keyhive → More → **Turn on Keyhive autofill**. In Chrome, also turn on Settings → Autofill services → "Autofill using another service".
+After installing: open NandNest → More → **Turn on NandNest autofill**. In Chrome, also turn on Settings → Autofill services → "Autofill using another service".
 
 ## Files
 - `index.html`, `app.css`, `app.js`: the app
@@ -34,7 +34,7 @@ After installing: open Keyhive → More → **Turn on Keyhive autofill**. In Chr
 - Strong password generator.
 - Folders (Social, Banking, Work, or your own) with quick filter buttons, and ★ favourites that stay at the top.
 - Coloured letter icons for each site. They're drawn on your device, so no site learns which accounts you have.
-- 2FA codes: paste a site's 2FA setup key and Keyhive shows the 6-digit login code, like Google Authenticator.
+- 2FA codes: paste a site's 2FA setup key and NandNest shows the 6-digit login code, like Google Authenticator.
 - Fingerprint / face unlock (More → Fingerprint / face unlock), per device. It uses a passkey with the WebAuthn PRF extension: your fingerprint, face or screen lock releases a secret that unlocks a locked copy of the vault key kept on that device. It needs iOS 18+ Safari, or Chrome on Android, Windows or Mac with a supported authenticator. Changing the master password switches it off until you set it up again.
 - Password health check (More → Password health check): a score out of 100, with weak, reused, old (over a year) and leaked passwords listed. Tap one to fix it.
 - Leak check uses Have I Been Pwned's private range lookup. Only the first 5 characters of each password's SHA-1 fingerprint are sent, never the password.

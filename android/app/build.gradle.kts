@@ -6,10 +6,10 @@ plugins {
 val ksFile = System.getenv("KEYHIVE_KEYSTORE")?.let { file(it) }
 
 android {
-    namespace = "app.keyhive"
+    namespace = "app.nandnest"
     compileSdk = 35
     defaultConfig {
-        applicationId = "app.keyhive"
+        applicationId = "app.nandnest"
         minSdk = 28
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()

@@ -6,13 +6,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1b2433">
-<title>Keyhive</title>
+<title>NandNest</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Keyhive">
+<meta name="apple-mobile-web-app-title" content="NandNest">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -32,7 +32,7 @@
       <div class="error" id="setupErr"></div>
       <button class="primary" style="width:100%;margin-top:6px" type="submit">Create vault</button>
     </form>
-    <p class="muted" style="margin-top:14px">Already using Keyhive on another device?<br>
+    <p class="muted" style="margin-top:14px">Already using NandNest on another device?<br>
       <button class="small" id="joinBtn" type="button">Get my vault from sync</button>
       <button class="small" id="importFromSetup" type="button">Restore backup file</button></p>
   </div>
@@ -56,7 +56,7 @@
 <section id="vaultView" class="wrap hidden">
   <div class="top">
     <div class="row between">
-      <h1>Keyhive</h1>
+      <h1>NandNest</h1>
       <div class="row">
         <button class="small" id="genBtn" type="button">Generator</button>
         <button class="small" id="menuBtn" type="button">More</button>
@@ -96,7 +96,7 @@
     <datalist id="folderList"></datalist>
     <label for="fTotp">2FA setup key (optional)</label>
     <input id="fTotp" autocapitalize="characters" spellcheck="false" placeholder="The code a site shows under 'can't scan the QR code?'">
-    <div class="muted" style="font-size:.8rem;margin-top:4px">Lets Keyhive show the 6-digit login codes, like Google Authenticator.</div>
+    <div class="muted" style="font-size:.8rem;margin-top:4px">Lets NandNest show the 6-digit login codes, like Google Authenticator.</div>
     <label class="check" style="margin-top:14px"><input type="checkbox" id="fFav"> ★ Favourite (shows at the top)</label>
     <div class="error" id="entryErr"></div>
     <label for="fNotes">Notes</label>
@@ -143,7 +143,7 @@
 <dialog id="menuDlg">
   <div class="card">
     <h2>More</h2>
-    <button type="button" id="openTabBtn" style="width:100%;margin-bottom:8px">Open Keyhive in a full tab</button>
+    <button type="button" id="openTabBtn" style="width:100%;margin-bottom:8px">Open NandNest in a full tab</button>
     <button type="button" class="primary" id="healthBtn" style="width:100%;margin-bottom:12px">Password health check</button>
     <p class="muted">Your vault is saved in this browser, and on your other devices if sync is on. Download a backup file now and then too. It is encrypted with your master password.</p>
     <div class="row wrapflex">
@@ -155,7 +155,7 @@
     <div id="afSection" class="hidden">
     <h2 style="margin-top:20px">Autofill in apps</h2>
     <p class="muted" id="afInfo"></p>
-    <button type="button" id="afBtn" class="primary">Turn on Keyhive autofill</button>
+    <button type="button" id="afBtn" class="primary">Turn on NandNest autofill</button>
     </div>
     <div id="bioSection">
     <h2 style="margin-top:20px">Fingerprint / face unlock</h2>

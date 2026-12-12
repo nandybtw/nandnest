@@ -1,8 +1,8 @@
-// Keyhive content script: offers to fill logins on login pages and to save logins you type.
+// NandNest content script: offers to fill logins on login pages and to save logins you type.
 // It never sees your vault; it asks the background for the logins that fit this site, and gets a password
 // only after you pick one. Its buttons live in a closed shadow DOM so the page can't read or click them.
 (() => {
-  if (window.__keyhive) return; window.__keyhive = true;
+  if (window.__nandnest) return; window.__nandnest = true;
   const send = (m) => chrome.runtime.sendMessage(m).catch(() => ({}));
   const visible = (el) => !!el && el.isConnected && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   const isPw = (el) => el instanceof HTMLInputElement && el.type === "password";
@@ -30,7 +30,7 @@
   }
 
   // ---------- UI (closed shadow DOM) ----------
-  const host = document.createElement("keyhive-ui");
+  const host = document.createElement("nandnest-ui");
   host.style.cssText = "all:initial;position:fixed;z-index:2147483647;top:0;left:0;width:0;height:0";
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
@@ -52,7 +52,7 @@
   const dd = root.getElementById("dd"), bar = root.getElementById("bar");
   const mount = () => { if (!host.isConnected) document.documentElement.appendChild(host); };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const header = (onClose) => { const h = el("div", "hd"); h.append(el("span", "hex"), el("span", null, "Keyhive")); if (onClose) { const x = el("button", "x", "×"); x.title = "Close"; x.onclick = onClose; h.append(x); } return h; };
+  const header = (onClose) => { const h = el("div", "hd"); h.append(el("span", "hex"), el("span", null, "NandNest")); if (onClose) { const x = el("button", "x", "×"); x.title = "Close"; x.onclick = onClose; h.append(x); } return h; };
   dd.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the field
 
   // ---------- fill dropdown ----------
@@ -71,8 +71,8 @@
     if (r.locked) {
       if (!r.hasVault || lockedShown || !isPw(input)) return;
       lockedShown = true;
-      dd.append(header(hideDd)); dd.append(el("div", "msg", "Keyhive is locked."));
-      const row = el("div", "row"), b = el("button", "b p", "Unlock"); b.onclick = async () => { const o = await send({ type: "openPopup" }); hideDd(); if (!o.ok) showNote("Click the Keyhive icon in your toolbar to unlock."); };
+      dd.append(header(hideDd)); dd.append(el("div", "msg", "NandNest is locked."));
+      const row = el("div", "row"), b = el("button", "b p", "Unlock"); b.onclick = async () => { const o = await send({ type: "openPopup" }); hideDd(); if (!o.ok) showNote("Click the NandNest icon in your toolbar to unlock."); };
       row.append(b); dd.append(row);
     } else if (r.items && r.items.length) {
       dd.append(header(null));
@@ -128,14 +128,14 @@
     bar.innerHTML = "";
     bar.append(header(async () => { closeBar(); await send({ type: "dismiss" }); }));
     const m = el("div", "msg"); m.append(el("div", null, (r.mode === "update" ? "Update password for " : "Save login for ") + r.host + "?"));
-    m.append(el("small", null, r.username ? "Username: " + r.username : "No username found. You can add it later in Keyhive."));
+    m.append(el("small", null, r.username ? "Username: " + r.username : "No username found. You can add it later in NandNest."));
     m.lastChild.style.color = "#66708a";
     const row = el("div", "row");
     const save = el("button", "b p", r.mode === "update" ? "Update" : "Save");
     save.onclick = async () => {
       const s = await send({ type: "save" });
-      if (s.locked) showNote(s.opened ? "Unlock Keyhive to finish saving." : "Click the Keyhive icon in your toolbar and unlock. Your login will be saved then.");
-      else if (s.result) showNote(s.result === "updated" ? "Password updated ✓" : "Saved to Keyhive ✓");
+      if (s.locked) showNote(s.opened ? "Unlock NandNest to finish saving." : "Click the NandNest icon in your toolbar and unlock. Your login will be saved then.");
+      else if (s.result) showNote(s.result === "updated" ? "Password updated ✓" : "Saved to NandNest ✓");
       else closeBar();
     };
     const later = el("button", "b", "Not now"); later.onclick = async () => { closeBar(); await send({ type: "dismiss" }); };
@@ -144,7 +144,7 @@
   }
   checkPending();
 
-  // ---------- fill requested from the Keyhive popup ----------
+  // ---------- fill requested from the NandNest popup ----------
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type !== "doFill" || sender.id !== chrome.runtime.id) return;
     const here = location.hostname.replace(/^www\./, "");

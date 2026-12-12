@@ -1,4 +1,4 @@
-package app.keyhive
+package app.nandnest
 
 import android.content.Context
 import android.os.Build
@@ -20,8 +20,8 @@ import javax.crypto.spec.GCMParameterSpec
  * that can only be used right after a fingerprint/face check. New fingerprints added to the phone invalidate it.
  */
 object Bio {
-    private const val ALIAS = "keyhive_bio"
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("keyhive_bio", Context.MODE_PRIVATE)
+    private const val ALIAS = "nandnest_bio"
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("nandnest_bio", Context.MODE_PRIVATE)
 
     fun available(ctx: Context) =
         BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
@@ -85,7 +85,7 @@ object Bio {
             val k = key(false) ?: run { off(activity); done(null); return }
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, dec.decode(p.getString("iv", ""))))
-            prompt(activity, "Unlock Keyhive", c) { cipher, _ ->
+            prompt(activity, "Unlock NandNest", c) { cipher, _ ->
                 if (cipher == null) { done(null); return@prompt }
                 try { done(Base64.getEncoder().encodeToString(cipher.doFinal(dec.decode(p.getString("ct", ""))))) } catch (e: Exception) { done(null) }
             }

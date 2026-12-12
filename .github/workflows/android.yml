@@ -28,8 +28,8 @@ jobs:
           KS: ${{ secrets.KEYHIVE_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/keyhive.jks"
-            echo "KEYHIVE_KEYSTORE=$RUNNER_TEMP/keyhive.jks" >> "$GITHUB_ENV"
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/nandnest.jks"
+            echo "KEYHIVE_KEYSTORE=$RUNNER_TEMP/nandnest.jks" >> "$GITHUB_ENV"
           else
             echo "::warning::No signing key secret yet: this build uses a temporary key, so it can't update a later install."
           fi
@@ -49,8 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk Keyhive.apk
+          cp android/app/build/outputs/apk/release/app-release.apk NandNest.apk
           SIGNED=$([ -n "$KEYHIVE_KEYSTORE" ] && echo yes || echo no)
           gh release delete android-latest -y --cleanup-tag || true
-          gh release create android-latest Keyhive.apk --title "Keyhive for Android (build ${{ github.run_number }})" \
-            --notes "On your Android phone, download Keyhive.apk and open it to install. Signed with your own key: $SIGNED."
+          gh release create android-latest NandNest.apk --title "NandNest for Android (build ${{ github.run_number }})" \
+            --notes "On your Android phone, download NandNest.apk and open it to install. Signed with your own key: $SIGNED."

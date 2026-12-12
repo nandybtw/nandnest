@@ -7,9 +7,9 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="Keyhive"
+        android:label="NandNest"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Keyhive">
+        android:theme="@style/Theme.NandNest">
 
         <activity
             android:name=".MainActivity"
@@ -24,9 +24,9 @@
         </activity>
 
         <service
-            android:name=".KeyhiveAutofillService"
+            android:name=".NandNestAutofillService"
             android:exported="true"
-            android:label="Keyhive"
+            android:label="NandNest"
             android:permission="android.permission.BIND_AUTOFILL_SERVICE">
             <intent-filter>
                 <action android:name="android.service.autofill.AutofillService" />

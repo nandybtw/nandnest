@@ -1,6 +1,6 @@
 "use strict";
 /*
- * Keyhive core: shared by the web app, the Chrome extension (popup + background) and the Android app.
+ * NandNest core: shared by the web app, the Chrome extension (popup + background) and the Android app.
  * Security design (see README for the full version):
  *  - Key: PBKDF2-HMAC-SHA256, 600,000 iterations, random 16-byte salt, from the master password.
  *  - Cipher: AES-256-GCM with a fresh random 12-byte IV on every save. GCM also detects tampering
@@ -23,7 +23,7 @@ const b64 = {
 // In the extension the raw key bytes are handed to the background worker (chrome.storage.session,
 // memory only, cleared when the browser closes) so it can fill and save logins while unlocked.
 const IS_EXT = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id && chrome.storage);
-const IS_ANDROID = typeof KeyhiveAndroid !== "undefined"; // the Android app (WebView bridge)
+const IS_ANDROID = typeof NandNestAndroid !== "undefined"; // the Android app (WebView bridge)
 const RAW = new WeakMap();
 async function keyFromRaw(raw) {
   const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
@@ -79,7 +79,7 @@ function mergeData(local, remote) {
   const merged = { ...remote, ...local, entries, deleted };
   return { merged, localChanged: canon(merged) !== canon(local), remoteChanged: canon(merged) !== canon(remote) };
 }
-const GH = "https://api.github.com", GIST_FILE = "myvault.json", GIST_DESC = "Keyhive encrypted sync (please don't edit)";
+const GH = "https://api.github.com", GIST_FILE = "myvault.json", GIST_DESC = "NandNest encrypted sync (please don't edit)";
 async function ghFetch(token, path, opts = {}) {
   let res;
   try {
@@ -121,14 +121,14 @@ const gist = {
 const store = {
   cache: null,
   async init() {
-    if (IS_ANDROID) { try { this.cache = JSON.parse(KeyhiveAndroid.loadBlob() || "null"); } catch { this.cache = null; } }
+    if (IS_ANDROID) { try { this.cache = JSON.parse(NandNestAndroid.loadBlob() || "null"); } catch { this.cache = null; } }
     else if (IS_EXT) { const r = await chrome.storage.local.get(STORE_KEY); this.cache = r[STORE_KEY] || null; }
     else { try { this.cache = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { this.cache = null; } }
     return this.cache;
   },
   get() { return this.cache; },
-  async set(blob) { this.cache = blob; if (IS_ANDROID) KeyhiveAndroid.saveBlob(JSON.stringify(blob)); else if (IS_EXT) await chrome.storage.local.set({ [STORE_KEY]: blob }); else localStorage.setItem(STORE_KEY, JSON.stringify(blob)); },
-  async remove() { this.cache = null; if (IS_ANDROID) KeyhiveAndroid.saveBlob(""); else if (IS_EXT) await chrome.storage.local.remove(STORE_KEY); else localStorage.removeItem(STORE_KEY); },
+  async set(blob) { this.cache = blob; if (IS_ANDROID) NandNestAndroid.saveBlob(JSON.stringify(blob)); else if (IS_EXT) await chrome.storage.local.set({ [STORE_KEY]: blob }); else localStorage.setItem(STORE_KEY, JSON.stringify(blob)); },
+  async remove() { this.cache = null; if (IS_ANDROID) NandNestAndroid.saveBlob(""); else if (IS_EXT) await chrome.storage.local.remove(STORE_KEY); else localStorage.removeItem(STORE_KEY); },
 };
 
 // ---------- matching logins to websites ----------

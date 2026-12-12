@@ -1,5 +1,5 @@
-// Keyhive background worker. Holds the unlocked key in chrome.storage.session (memory only, never written
-// to disk, only readable by Keyhive's own pages) so it can fill and save logins while you browse.
+// NandNest background worker. Holds the unlocked key in chrome.storage.session (memory only, never written
+// to disk, only readable by NandNest's own pages) so it can fill and save logins while you browse.
 importScripts("core.js");
 const SESSION = "khSession", PENDING = "khPending", CAPTURED = "khCaptured", HINTS = "khHints", NEVER = "khNever";
 const LOCK_MINUTES = 15, CAPTURE_TTL = 3 * 60 * 1000;
@@ -31,7 +31,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 async function handle(msg, sender) {
-  // Messages from websites come only from Keyhive's content script in the top frame of a tab.
+  // Messages from websites come only from NandNest's content script in the top frame of a tab.
   const fromPage = !!sender.tab;
   if (fromPage && sender.frameId !== 0) return { error: "frame" };
   const host = fromPage ? hostOf(sender.url) : "";
@@ -93,7 +93,7 @@ async function handle(msg, sender) {
       if (!item) return { error: "gone" };
       delete c[tabId]; await setMap(CAPTURED, c);
       const sess = await getSession();
-      if (!sess) { // keep it until Keyhive is unlocked
+      if (!sess) { // keep it until NandNest is unlocked
         const p = (await chrome.storage.session.get(PENDING))[PENDING] || []; p.push(item);
         await chrome.storage.session.set({ [PENDING]: p });
         let opened = false; try { await chrome.action.openPopup(); opened = true; } catch {}

@@ -1,4 +1,4 @@
-package app.keyhive
+package app.nandnest
 
 import android.app.PendingIntent
 import android.content.Intent
@@ -11,7 +11,7 @@ import android.service.autofill.SaveCallback
 import android.service.autofill.SaveRequest
 import org.json.JSONObject
 
-class KeyhiveAutofillService : AutofillService() {
+class NandNestAutofillService : AutofillService() {
     override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
         try {
             val form = StructureParser.parse(request.fillContexts.last().structure)
@@ -29,11 +29,11 @@ class KeyhiveAutofillService : AutofillService() {
             if (!web.isNullOrBlank()) item.put("host", web.lowercase().removePrefix("www."))
             else item.put("app", form.packageName).put("siteName", appLabel(form.packageName))
             VaultSession.addPending(item)
-            // Open Keyhive to finish saving (it asks to unlock if needed), then return to the app.
+            // Open NandNest to finish saving (it asks to unlock if needed), then return to the app.
             val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SAVE, true)
             val pi = PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             callback.onSuccess(pi.intentSender)
-        } catch (e: Exception) { callback.onFailure("Keyhive couldn't save this login") }
+        } catch (e: Exception) { callback.onFailure("NandNest couldn't save this login") }
     }
 
     private fun appLabel(pkg: String): String = try {

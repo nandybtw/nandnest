@@ -65,7 +65,7 @@ function lock() {
   clearTimeout(lockTimer); clearTimeout(otpTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
   setSyncBadge("off");
   if (IS_EXT) chrome.storage.session.remove("khSession");
-  if (IS_ANDROID) KeyhiveAndroid.locked();
+  if (IS_ANDROID) NandNestAndroid.locked();
   $("bioUnlockBtn").classList.toggle("hidden", !bioUsable());
   show(loadBlob() ? "unlockView" : "setupView");
 }
@@ -218,7 +218,7 @@ async function tickOtp() {
 $("search").addEventListener("input", render);
 
 async function copy(text, msg, sensitive = false) {
-  if (IS_ANDROID) { KeyhiveAndroid.copy(text, sensitive); toast(msg); return; }
+  if (IS_ANDROID) { NandNestAndroid.copy(text, sensitive); toast(msg); return; }
   try { await navigator.clipboard.writeText(text); }
   catch { // fallback for older browsers / file:// pages
     const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
@@ -296,7 +296,7 @@ $("genBtn").onclick = () => openGenerator(false);
 $("menuBtn").onclick = () => $("menuDlg").showModal();
 $("menuClose").onclick = () => $("menuDlg").close();
 $("exportBtn").onclick = () => {
-  if (IS_ANDROID) { KeyhiveAndroid.saveBackup(JSON.stringify(store.get())); return; }
+  if (IS_ANDROID) { NandNestAndroid.saveBackup(JSON.stringify(store.get())); return; }
   const raw = JSON.stringify(store.get());
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
@@ -345,7 +345,7 @@ $("wipeBtn").onclick = async () => {
 const BIO_KEY = "myvault.bio";
 const bioLoad = () => { try { return JSON.parse(localStorage.getItem(BIO_KEY)); } catch { return null; } };
 function bioUsable() {
-  if (IS_ANDROID) { const b = loadBlob(); return !!b && KeyhiveAndroid.bioEnrolled(b.salt); }
+  if (IS_ANDROID) { const b = loadBlob(); return !!b && NandNestAndroid.bioEnrolled(b.salt); }
   const bio = bioLoad(), blob = loadBlob();
   if (!bio || !blob) return false;
   if (bio.vaultSalt !== blob.salt || bio.iter !== blob.iter) { localStorage.removeItem(BIO_KEY); return false; } // master password changed
@@ -367,7 +367,7 @@ async function prfEval(credId, prfSalt) {
 function bioRefreshMenu() {
   const on = bioUsable();
   if (IS_ANDROID) {
-    const avail = KeyhiveAndroid.bioAvailable();
+    const avail = NandNestAndroid.bioAvailable();
     $("bioInfo").textContent = !avail ? "This phone has no fingerprint or face unlock set up in Android settings." :
       on ? "On. Unlock with your fingerprint." : "Unlock with your fingerprint instead of typing your master password.";
     $("bioSetupBtn").classList.toggle("hidden", on || !avail); $("bioOffBtn").classList.toggle("hidden", !on);
@@ -382,21 +382,21 @@ $("menuBtn").addEventListener("click", bioRefreshMenu);
 $("syncBadge").addEventListener("click", bioRefreshMenu);
 $("bioSetupBtn").onclick = () => { $("menuDlg").close(); $("bioForm").reset(); $("bioErr").textContent = ""; $("bioDlg").showModal(); };
 $("bioCancel").onclick = () => $("bioDlg").close();
-$("bioOffBtn").onclick = () => { if (IS_ANDROID) KeyhiveAndroid.bioOff(); localStorage.removeItem(BIO_KEY); bioRefreshMenu(); toast("Fingerprint/face unlock turned off here"); };
+$("bioOffBtn").onclick = () => { if (IS_ANDROID) NandNestAndroid.bioOff(); localStorage.removeItem(BIO_KEY); bioRefreshMenu(); toast("Fingerprint/face unlock turned off here"); };
 $("bioForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pw = $("bioPw").value, blob = loadBlob();
   $("bioErr").textContent = "Checking…"; $("bioGo").disabled = true;
   try {
     let check; try { check = await decryptVault(pw, blob); } catch { $("bioErr").textContent = "That master password is wrong."; return; }
-    if (IS_ANDROID) { $("bioErr").textContent = "Touch the fingerprint sensor…"; KeyhiveAndroid.bioEnroll(b64.to(RAW.get(check.key)), blob.salt); return; }
+    if (IS_ANDROID) { $("bioErr").textContent = "Touch the fingerprint sensor…"; NandNestAndroid.bioEnroll(b64.to(RAW.get(check.key)), blob.salt); return; }
     $("bioErr").textContent = "Follow your device's prompt…";
     const prfSalt = crypto.getRandomValues(new Uint8Array(32));
     let cred;
     try {
       cred = await navigator.credentials.create({ publicKey: {
-        rp: { name: "Keyhive", id: location.hostname },
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "Keyhive unlock", displayName: "Keyhive unlock" },
+        rp: { name: "NandNest", id: location.hostname },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "NandNest unlock", displayName: "NandNest unlock" },
         challenge: crypto.getRandomValues(new Uint8Array(32)),
         pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
@@ -417,7 +417,7 @@ $("bioForm").addEventListener("submit", async (e) => {
   finally { $("bioGo").disabled = false; $("bioPw").value = ""; }
 });
 $("bioUnlockBtn").onclick = async () => {
-  if (IS_ANDROID) { $("unlockErr").textContent = ""; KeyhiveAndroid.bioUnlock(); return; }
+  if (IS_ANDROID) { $("unlockErr").textContent = ""; NandNestAndroid.bioUnlock(); return; }
   const bio = bioLoad(), blob = loadBlob();
   $("unlockErr").textContent = "Follow your device's prompt…";
   try {
@@ -728,17 +728,17 @@ async function extStart() {
 }
 
 // ---------- Android app bridge ----------
-function androidPublish() { const raw = RAW.get(session.key); if (raw) KeyhiveAndroid.unlocked(b64.to(raw), b64.to(session.salt), session.iter); }
+function androidPublish() { const raw = RAW.get(session.key); if (raw) NandNestAndroid.unlocked(b64.to(raw), b64.to(session.salt), session.iter); }
 async function androidOpened() {
   androidPublish();
-  let p = []; try { p = JSON.parse(KeyhiveAndroid.takePending() || "[]"); } catch {}
+  let p = []; try { p = JSON.parse(NandNestAndroid.takePending() || "[]"); } catch {}
   if (p.length) {
     const results = p.map(item => applySave(session.data, item));
     const n = results.filter(r => r !== "same").length;
     if (n) { await saveLocal(); scheduleSync(); }
     toast(n ? (results.includes("updated") && n === 1 ? "Password updated ✓" : `Saved ${n} login${n > 1 ? "s" : ""} ✓`) : "Already saved ✓");
   }
-  if (KeyhiveAndroid.isSaveFlow()) KeyhiveAndroid.saveDone();
+  if (NandNestAndroid.isSaveFlow()) NandNestAndroid.saveDone();
 }
 async function androidOpenWithRaw(rawB64) {
   const blob = loadBlob(); if (!blob) return false;
@@ -758,25 +758,25 @@ window.khAndroidBioDone = (ok, msg) => {
   else $("bioErr").textContent = "Not turned on: " + msg;
 };
 function androidAutofillRefresh() {
-  const on = KeyhiveAndroid.autofillEnabled();
-  $("afInfo").textContent = on ? "On. Keyhive offers your logins in apps and in Chrome, and asks to save new ones." :
-    "Turn this on so Keyhive can fill in and save logins in other apps (Instagram, banking apps…) and in Chrome.";
-  $("afBtn").textContent = on ? "Autofill settings" : "Turn on Keyhive autofill";
+  const on = NandNestAndroid.autofillEnabled();
+  $("afInfo").textContent = on ? "On. NandNest offers your logins in apps and in Chrome, and asks to save new ones." :
+    "Turn this on so NandNest can fill in and save logins in other apps (Instagram, banking apps…) and in Chrome.";
+  $("afBtn").textContent = on ? "Autofill settings" : "Turn on NandNest autofill";
 }
 window.khAndroidResume = () => { if (!$("afSection").classList.contains("hidden")) androidAutofillRefresh(); };
 async function androidStart() {
   $("afSection").classList.remove("hidden");
-  $("afBtn").onclick = () => KeyhiveAndroid.enableAutofill();
+  $("afBtn").onclick = () => NandNestAndroid.enableAutofill();
   $("menuBtn").addEventListener("click", androidAutofillRefresh);
   $("syncBadge").addEventListener("click", androidAutofillRefresh);
   $("bioSection").querySelector("h2").textContent = "Fingerprint unlock";
   $("bioUnlockBtn").textContent = "Unlock with fingerprint";
-  let s = null; try { s = JSON.parse(KeyhiveAndroid.session() || "null"); } catch {}
+  let s = null; try { s = JSON.parse(NandNestAndroid.session() || "null"); } catch {}
   const blob = loadBlob();
   if (s && blob && s.salt === blob.salt && s.iter === blob.iter && await androidOpenWithRaw(s.raw)) return;
   lock();
   // Opened by Android to fill or save: go straight to fingerprint if it's set up.
-  if (bioUsable()) KeyhiveAndroid.bioUnlock();
+  if (bioUsable()) NandNestAndroid.bioUnlock();
 }
 
 // ---------- start ----------

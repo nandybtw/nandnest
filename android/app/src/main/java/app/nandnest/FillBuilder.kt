@@ -1,4 +1,4 @@
-package app.keyhive
+package app.nandnest
 
 import android.app.PendingIntent
 import android.content.Context
@@ -29,7 +29,7 @@ object FillBuilder {
             if (VaultSession.readBlob(ctx) == null) return null
             val intent = Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_AUTH, true)
             val pi = PendingIntent.getActivity(ctx, requestCode, intent, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE)
-            builder.setAuthentication(ids.toTypedArray(), pi.intentSender, presentation(ctx, "Keyhive is locked", "Tap to unlock and fill"))
+            builder.setAuthentication(ids.toTypedArray(), pi.intentSender, presentation(ctx, "NandNest is locked", "Tap to unlock and fill"))
             hasContent = true
         } else {
             VaultSession.touch()
@@ -38,7 +38,7 @@ object FillBuilder {
                 .sortedByDescending { if (it.optBoolean("fav")) 1 else 0 }
             for (e in matches.take(6)) {
                 val user = e.optString("user")
-                val p = presentation(ctx, user.ifEmpty { "(no username)" }, "Keyhive · " + e.optString("site"))
+                val p = presentation(ctx, user.ifEmpty { "(no username)" }, "NandNest · " + e.optString("site"))
                 val ds = Dataset.Builder()
                 form.usernameId?.let { if (user.isNotEmpty()) ds.setValue(it, AutofillValue.forText(user), p) }
                 form.passwordId?.let { ds.setValue(it, AutofillValue.forText(e.optString("pw")), p) }

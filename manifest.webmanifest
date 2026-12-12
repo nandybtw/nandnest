@@ -1,6 +1,6 @@
 {
-  "name": "Keyhive",
-  "short_name": "Keyhive",
+  "name": "NandNest",
+  "short_name": "NandNest",
   "description": "Your own encrypted password manager.",
   "start_url": "./",
   "scope": "./",
