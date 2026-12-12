@@ -57,6 +57,19 @@
   .item .site { font-weight: 600; overflow-wrap: anywhere; }
   .item .user { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
   .item .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .item .head { display: flex; gap: 12px; align-items: center; }
+  .avatar { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none;
+    color: #fff; font-weight: 700; font-size: 1.1rem; }
+  .star { border: none; background: none; font-size: 1.35rem; min-height: 36px; padding: 2px 6px; color: var(--muted); }
+  .star.on { color: #e3a008; }
+  .tag { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: middle; font-weight: 400; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
+  .chips button { border-radius: 999px; min-height: 32px; padding: 4px 12px; font-size: .9rem; white-space: nowrap; }
+  .chips button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .otp { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; margin-top: 4px; letter-spacing: .05em; }
+  .otp small { color: var(--muted); font-family: system-ui, sans-serif; letter-spacing: 0; margin-left: 6px; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .95rem; }
+  .check input { width: auto; }
   .strength { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
   .strength > div { height: 100%; width: 0; transition: width .2s; }
   .gen-out { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; overflow-wrap: anywhere; }
@@ -72,6 +85,7 @@
   #toast.show { opacity: 1; }
   .empty { text-align: center; padding: 30px 10px; color: var(--muted); }
   h1 { white-space: nowrap; }
+  .top button { white-space: nowrap; }
   @media (max-width: 520px) { .top .row { gap: 5px; } .top button.small { padding: 5px 8px; font-size: .85rem; } .hide-sm { display: none; } .checks { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -123,9 +137,10 @@
       </div>
     </div>
     <div class="row" style="margin-top:12px">
-      <input class="grow" id="search" type="search" placeholder="Search sites, usernames, notes" autocomplete="off">
+      <input class="grow" id="search" type="search" placeholder="Search sites, usernames, folders, notes" autocomplete="off">
       <button class="primary" id="addBtn" type="button">+ Add</button>
     </div>
+    <div class="chips" id="chips"></div>
   </div>
   <div id="list" class="list"></div>
   <p class="muted" style="text-align:center;margin-top:24px">Locks itself after 5 minutes without activity.</p>
@@ -148,6 +163,14 @@
       <button type="button" class="small" id="fPwGen">Generate</button>
     </div>
     <div class="strength"><div id="fStrength"></div></div>
+    <label for="fFolder">Folder (optional)</label>
+    <input id="fFolder" list="folderList" placeholder="e.g. Social, Banking, Work">
+    <datalist id="folderList"></datalist>
+    <label for="fTotp">2FA setup key (optional)</label>
+    <input id="fTotp" autocapitalize="characters" spellcheck="false" placeholder="The code a site shows under 'can't scan the QR code?'">
+    <div class="muted" style="font-size:.8rem;margin-top:4px">Lets My Vault show the 6-digit login codes, like Google Authenticator.</div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="fFav"> ★ Favourite (shows at the top)</label>
+    <div class="error" id="entryErr"></div>
     <label for="fNotes">Notes</label>
     <textarea id="fNotes" placeholder="Security questions, recovery codes, anything else"></textarea>
     <div class="row between" style="margin-top:16px">
@@ -196,6 +219,7 @@
     <div class="row wrapflex">
       <button type="button" id="exportBtn">Download backup</button>
       <button type="button" id="importBtn">Restore backup</button>
+      <button type="button" id="csvBtn">Import from Chrome or another app</button>
       <button type="button" id="changePwBtn">Change master password</button>
     </div>
     <h2 style="margin-top:20px">Sync between devices</h2>
@@ -294,6 +318,7 @@
 </dialog>
 
 <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<input type="file" id="csvFile" accept=".csv,text/csv" class="hidden">
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -432,7 +457,7 @@ function lock() {
   session = null; editingId = null;
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = "";
-  clearTimeout(lockTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
+  clearTimeout(lockTimer); clearTimeout(otpTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
   setSyncBadge("off");
   show(loadBlob() ? "unlockView" : "setupView");
 }
@@ -477,33 +502,106 @@ async function openVault() {
 $("lockBtn").onclick = lock;
 
 // ---------- list ----------
+let filter = "all"; // "all", "fav", or a folder name
+const SUGGESTED_FOLDERS = ["Social", "Email", "Banking", "Shopping", "Work", "Games", "Streaming"];
+function folders() { return [...new Set(session.data.entries.map(x => (x.folder || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
+function avatarColor(name) { let h = 0; for (const c of name.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 55% 45%)`; }
+function renderChips() {
+  const chips = $("chips"); chips.innerHTML = "";
+  const list = folders();
+  const hasFav = session.data.entries.some(x => x.fav);
+  if (!list.length && !hasFav) { chips.classList.add("hidden"); if (filter !== "all") filter = "all"; return; }
+  chips.classList.remove("hidden");
+  if (filter !== "all" && filter !== "fav" && !list.includes(filter)) filter = "all";
+  const chip = (label, value) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = filter === value ? "on" : ""; b.onclick = () => { filter = value; render(); }; chips.appendChild(b); };
+  chip("All", "all"); if (hasFav) chip("★ Favourites", "fav");
+  for (const f of list) chip(f, f);
+}
 function render() {
+  renderChips();
   const q = $("search").value.trim().toLowerCase();
   const entries = session.data.entries
-    .filter(x => !q || [x.site, x.url, x.user, x.notes].some(f => (f || "").toLowerCase().includes(q)))
-    .sort((a, b) => a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
+    .filter(x => filter === "all" || (filter === "fav" ? x.fav : (x.folder || "").trim() === filter))
+    .filter(x => !q || [x.site, x.url, x.user, x.notes, x.folder].some(f => (f || "").toLowerCase().includes(q)))
+    .sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
   const list = $("list"); list.innerHTML = "";
   if (!entries.length) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = session.data.entries.length ? "No logins match your search." : "No logins yet. Tap + Add to save your first one.";
+    e.textContent = session.data.entries.length ? "No logins match." : "No logins yet. Tap + Add to save your first one, or import them from Chrome under More.";
     list.appendChild(e); return;
   }
   for (const x of entries) {
     const el = document.createElement("div"); el.className = "item";
+    const head = document.createElement("div"); head.className = "head";
+    const av = document.createElement("div"); av.className = "avatar"; av.textContent = (x.site.trim()[0] || "?").toUpperCase(); av.style.background = avatarColor(x.site);
+    const info = document.createElement("div"); info.style.flex = "1"; info.style.minWidth = "0";
     const site = document.createElement("div"); site.className = "site"; site.textContent = x.site;
+    if (x.folder) { const t = document.createElement("span"); t.className = "tag"; t.textContent = x.folder; site.appendChild(t); }
     const user = document.createElement("div"); user.className = "user"; user.textContent = x.user || "(no username)";
+    info.append(site, user);
+    const star = document.createElement("button"); star.type = "button"; star.className = "star" + (x.fav ? " on" : "");
+    star.textContent = x.fav ? "★" : "☆"; star.title = x.fav ? "Remove from favourites" : "Add to favourites"; star.setAttribute("aria-label", star.title);
+    star.onclick = async () => { x.fav = !x.fav; x.updated = new Date().toISOString(); await persist(); render(); };
+    head.append(av, info, star);
+    el.appendChild(head);
+    let otpEl = null;
+    if (x.totp) { otpEl = document.createElement("div"); otpEl.className = "otp"; otpEl.dataset.id = x.id; el.appendChild(otpEl); }
     const act = document.createElement("div"); act.className = "actions";
     const btn = (label, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.className = "small " + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
     if (x.user) btn("Copy username", () => copy(x.user, "Username copied"));
     if (x.pw) btn("Copy password", () => copy(x.pw, "Password copied, clears in 30s", true), "primary");
+    if (x.totp) btn("Copy 2FA code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true));
     if (x.pw) btn("Show", (ev) => {
       const showing = user.dataset.pw === "1";
       user.textContent = showing ? (x.user || "(no username)") : (x.user ? x.user + "  ·  " : "") + x.pw;
       user.dataset.pw = showing ? "0" : "1"; ev.target.textContent = showing ? "Show" : "Hide";
     });
     btn("Edit", () => openEditor(x.id));
-    el.append(site, user, act); list.appendChild(el);
+    el.appendChild(act); list.appendChild(el);
   }
+  tickOtp();
+}
+// ---------- 2FA codes (TOTP, RFC 6238) ----------
+function parseTotp(input) {
+  let secret = input.trim(), digits = 6, period = 30, algo = "SHA-1";
+  if (/^otpauth:\/\//i.test(secret)) {
+    const u = new URL(secret);
+    secret = u.searchParams.get("secret") || "";
+    digits = +(u.searchParams.get("digits") || 6); period = +(u.searchParams.get("period") || 30);
+    const a = (u.searchParams.get("algorithm") || "SHA1").toUpperCase(); algo = { SHA1: "SHA-1", SHA256: "SHA-256", SHA512: "SHA-512" }[a] || "SHA-1";
+  }
+  secret = secret.replace(/[\s-]/g, "").replace(/=+$/, "").toUpperCase();
+  if (!secret || /[^A-Z2-7]/.test(secret) || ![6, 7, 8].includes(digits) || !(period > 0)) throw new Error("bad totp");
+  const bytes = []; let bits = 0, val = 0;
+  for (const c of secret) { val = (val << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c); bits += 5; if (bits >= 8) { bytes.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  if (bytes.length < 5) throw new Error("bad totp");
+  return { key: new Uint8Array(bytes), digits, period, algo };
+}
+async function totpAt(input, timeMs) {
+  const t = parseTotp(input);
+  const counter = Math.floor(timeMs / 1000 / t.period);
+  const msg = new Uint8Array(8); let c = counter;
+  for (let i = 7; i >= 0; i--) { msg[i] = c & 255; c = Math.floor(c / 256); }
+  const k = await crypto.subtle.importKey("raw", t.key, { name: "HMAC", hash: t.algo }, false, ["sign"]);
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", k, msg));
+  const o = h[h.length - 1] & 15;
+  const bin = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return { code: String(bin % 10 ** t.digits).padStart(t.digits, "0"), left: t.period - Math.floor(timeMs / 1000) % t.period };
+}
+const totpNow = (input) => totpAt(input, Date.now());
+let otpTimer = null;
+async function tickOtp() {
+  clearTimeout(otpTimer);
+  const els = document.querySelectorAll(".otp[data-id]");
+  if (!session || !els.length) return;
+  for (const el of els) {
+    const x = session.data.entries.find(e => e.id === el.dataset.id); if (!x) continue;
+    try { const { code, left } = await totpNow(x.totp); const half = Math.ceil(code.length / 2);
+      el.textContent = code.slice(0, half) + " " + code.slice(half);
+      const s = document.createElement("small"); s.textContent = `2FA code · ${left}s`; el.appendChild(s);
+    } catch { el.textContent = "2FA key looks wrong. Edit this login to fix it."; }
+  }
+  otpTimer = setTimeout(tickOtp, 1000);
 }
 $("search").addEventListener("input", render);
 
@@ -523,9 +621,11 @@ async function copy(text, msg, sensitive = false) {
 // ---------- editor ----------
 function openEditor(id) {
   editingId = id || null;
-  const x = id ? session.data.entries.find(e => e.id === id) : { site: "", url: "", user: "", pw: "", notes: "" };
+  const x = id ? session.data.entries.find(e => e.id === id) : { site: "", url: "", user: "", pw: "", notes: "", folder: filter !== "all" && filter !== "fav" ? filter : "", fav: filter === "fav" };
   $("entryTitle").textContent = id ? "Edit login" : "Add login";
   $("fSite").value = x.site; $("fUrl").value = x.url || ""; $("fUser").value = x.user; $("fPw").value = x.pw; $("fNotes").value = x.notes;
+  $("fFolder").value = x.folder || ""; $("fTotp").value = x.totp || ""; $("fFav").checked = !!x.fav; $("entryErr").textContent = "";
+  $("folderList").innerHTML = ""; for (const f of [...new Set([...folders(), ...SUGGESTED_FOLDERS])]) { const o = document.createElement("option"); o.value = f; $("folderList").appendChild(o); }
   $("fPw").type = "password"; $("fPwShow").textContent = "Show";
   $("entryDelete").classList.toggle("hidden", !id);
   paintStrength($("fStrength"), x.pw);
@@ -540,7 +640,11 @@ $("entryForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const site = $("fSite").value.trim(); if (!site) return;
   const now = new Date().toISOString();
-  const fields = { site, url: $("fUrl").value.trim(), user: $("fUser").value.trim(), pw: $("fPw").value, notes: $("fNotes").value, updated: now };
+  const totp = $("fTotp").value.trim();
+  if (totp) { try { parseTotp(totp); } catch { $("entryErr").textContent = "That 2FA setup key doesn't look right. It should be letters A-Z and numbers 2-7."; $("fTotp").focus(); return; } }
+  $("entryErr").textContent = "";
+  const fields = { site, url: $("fUrl").value.trim(), user: $("fUser").value.trim(), pw: $("fPw").value, notes: $("fNotes").value,
+    folder: $("fFolder").value.trim(), totp, fav: $("fFav").checked, updated: now };
   if (editingId) {
     const x = session.data.entries.find(e => e.id === editingId);
     if (x.pw && x.pw !== fields.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5);
@@ -616,6 +720,64 @@ $("wipeBtn").onclick = async () => {
   if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. A synced copy on GitHub is not touched.", "Erase"))) return;
   localStorage.removeItem(STORE_KEY); lock(); toast("Vault erased");
 };
+
+// ---------- import from Chrome / other password managers (CSV) ----------
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const rows = []; let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; } else field += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(field); rows.push(row); row = []; field = ""; }
+    else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(f => f.trim()));
+}
+const CSV_MAP = {
+  site: ["name", "title", "site", "account", "service"],
+  url: ["url", "login_uri", "website", "web site", "web address", "login url", "uri"],
+  user: ["username", "login_username", "login", "user", "email", "user name", "e-mail"],
+  pw: ["password", "login_password", "pass"],
+  notes: ["note", "notes", "extra", "comments"],
+  totp: ["totp", "login_totp", "otpauth", "otp", "one-time password", "2fa"],
+  folder: ["folder", "grouping", "group", "category", "vault", "tags"],
+  fav: ["favorite", "favourite", "fav"],
+};
+function csvToEntries(text) {
+  const rows = parseCSV(text); if (rows.length < 2) return [];
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const col = {}; for (const [k, names] of Object.entries(CSV_MAP)) { const i = head.findIndex(h => names.includes(h)); if (i >= 0) col[k] = i; }
+  if (col.pw === undefined || (col.site === undefined && col.url === undefined)) throw new Error("columns");
+  const now = new Date().toISOString(), out = [];
+  for (const r of rows.slice(1)) {
+    const g = (k) => col[k] === undefined ? "" : (r[col[k]] || "").trim();
+    let site = g("site"), url = g("url");
+    if (!site && url) { try { site = new URL(/^\w+:\/\//.test(url) ? url : "https://" + url).hostname.replace(/^www\./, ""); } catch { site = url; } }
+    if (!site && !g("pw")) continue;
+    let totp = g("totp"); try { if (totp) parseTotp(totp); } catch { totp = ""; }
+    out.push({ id: uid(), created: now, updated: now, site: site || "(no name)", url, user: g("user"), pw: col.pw === undefined ? "" : (r[col.pw] || ""),
+      notes: col.notes === undefined ? "" : (r[col.notes] || ""), folder: g("folder").replace(/[\\/].*$/, ""), totp, fav: /^(1|true|yes|x)$/i.test(g("fav")) });
+  }
+  return out;
+}
+$("csvBtn").onclick = () => $("csvFile").click();
+$("csvFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  let found; try { found = csvToEntries(await file.text()); } catch { return toast("Couldn't read that file. Export a CSV of passwords from your browser or app."); }
+  if (!found.length) return toast("No logins found in that file");
+  const key = (x) => [x.site.toLowerCase(), x.user.toLowerCase(), x.pw].join("\u0000");
+  const have = new Set(session.data.entries.map(key));
+  const fresh = found.filter(x => !have.has(key(x)) && (have.add(key(x)), true));
+  $("menuDlg").close();
+  if (!fresh.length) return toast(`All ${found.length} logins are already in your vault`);
+  const dup = found.length - fresh.length;
+  if (!(await confirmBox(`Import ${fresh.length} logins?`, `Found ${found.length} logins in "${file.name}"${dup ? `, ${dup} already in your vault` : ""}. After importing, delete that file: it holds your passwords unencrypted.`, "Import"))) return;
+  session.data.entries.push(...fresh); await persist(); filter = "all"; render();
+  toast(`Imported ${fresh.length} logins. Now delete the CSV file.`);
+});
 
 // ---------- sync (GitHub secret gist) ----------
 const GH = "https://api.github.com", GIST_FILE = "myvault.json", GIST_DESC = "My Vault encrypted sync (please don't edit)";
@@ -778,7 +940,7 @@ if (!window.crypto || !crypto.subtle) {
 } else lock();
 
 // Exposed for the automated tests only.
-window.__vaultTest = { deriveKey, encryptVault, decryptVault, generatePassword, mergeData };
+window.__vaultTest = { deriveKey, encryptVault, decryptVault, generatePassword, mergeData, totpAt, csvToEntries, parseCSV };
 </script>
 </body>
 </html>

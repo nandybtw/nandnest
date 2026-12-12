@@ -10,6 +10,10 @@ A password manager you own. It runs in the browser, installs like an app on your
 - One master password unlocks an encrypted vault. Each login has site, web address, username, password and notes. The last 5 old passwords of a login are kept.
 - Search, copy username or password (the clipboard clears after 30 seconds), show or hide.
 - Strong password generator.
+- Folders (Social, Banking, Work, or your own) with quick filter buttons, and ★ favourites that stay at the top.
+- Coloured letter icons for each site. They're drawn on your device, so no site learns which accounts you have.
+- 2FA codes: paste a site's 2FA setup key and My Vault shows the 6-digit login code, like Google Authenticator.
+- Import from Chrome, Edge, Firefox, Bitwarden, LastPass and most apps that export a passwords CSV. Duplicates are skipped. Delete the CSV afterwards, since it isn't encrypted.
 - Locks after 5 minutes idle.
 - Encrypted backup file, restore, change master password, erase vault.
 - **Sync (optional):** keeps an encrypted copy in a secret gist in your GitHub account. Changes from each device are combined login by login: the newest edit wins, and deletes carry over. If you change the master password on one device, the others ask for the new one once.
@@ -29,4 +33,5 @@ A password manager you own. It runs in the browser, installs like an app on your
 - If you forget the master password, nothing can recover the vault. That is by design.
 - A "secret" gist is hidden, not private: anyone with its exact link could download it, but it's encrypted with your master password. That's why a long master password matters.
 - No autofill into other apps. Copy and paste only.
+- Keeping 2FA codes in the same vault as passwords is convenient, but it means your master password protects both. For your most important accounts (main email, bank), you may prefer a separate authenticator app.
 - PBKDF2 is used because every browser has it built in. Argon2id is stronger against GPU cracking and could be added later.

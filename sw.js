@@ -1,5 +1,5 @@
 // Keeps the app working offline. Only the app's own files are cached; vault data is never touched here.
-const CACHE = "myvault-v2";
+const CACHE = "myvault-v3";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
