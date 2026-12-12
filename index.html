@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1b2433">
+<title>My Vault</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Vault">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg: #f4f6fa; --card: #fff; --ink: #1b2433; --muted: #66708a; --line: #dfe3ec;
+    --accent: #2f6fed; --accent-ink: #fff; --danger: #c93a3a; --ok: #1f8a4c;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11161f; --card: #1a212d; --ink: #e8ecf3; --muted: #95a0b8; --line: #2a3342; --accent: #5b8cff; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+  .hidden { display: none !important; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .center { min-height: 80vh; display: grid; place-items: center; }
+  .narrow { width: 100%; max-width: 400px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  input, textarea, select { width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  textarea { min-height: 80px; resize: vertical; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--card); color: var(--ink); padding: 9px 14px; min-height: 42px; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger { color: var(--danger); }
+  button.small { padding: 5px 10px; min-height: 34px; font-size: .9rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > .grow { flex: 1; min-width: 0; }
+  .between { justify-content: space-between; }
+  .wrapflex { flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .error { color: var(--danger); font-size: .9rem; min-height: 1.3em; margin-top: 8px; }
+  .top { position: sticky; top: 0; background: var(--bg); padding: 12px 0; z-index: 2; }
+  .list { display: grid; gap: 10px; margin-top: 12px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .item .site { font-weight: 600; overflow-wrap: anywhere; }
+  .item .user { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+  .item .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .strength { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .strength > div { height: 100%; width: 0; transition: width .2s; }
+  .gen-out { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; overflow-wrap: anywhere; }
+  dialog { border: none; border-radius: var(--radius); padding: 0; width: min(560px, 94vw); background: var(--card); color: var(--ink); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog .card { border: none; }
+  .checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; }
+  .checks label { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--ink); font-size: .95rem; }
+  .checks input { width: auto; }
+  #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: .95rem;
+    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
+  #toast.show { opacity: 1; }
+  .empty { text-align: center; padding: 30px 10px; color: var(--muted); }
+  h1 { white-space: nowrap; }
+  @media (max-width: 520px) { .top .row { gap: 5px; } .top button.small { padding: 5px 8px; font-size: .85rem; } .hide-sm { display: none; } .checks { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<!-- Create vault -->
+<section id="setupView" class="wrap center hidden">
+  <div class="card narrow">
+    <h1>Create your vault</h1>
+    <p class="muted">Pick one master password. It unlocks everything else. It is never stored, and it cannot be recovered if you forget it, so write it down somewhere safe.</p>
+    <form id="setupForm" autocomplete="off">
+      <label for="setupPw">Master password (at least 12 characters)</label>
+      <input id="setupPw" type="password" autocomplete="new-password" required minlength="12">
+      <div class="strength"><div id="setupStrength"></div></div>
+      <label for="setupPw2">Type it again</label>
+      <input id="setupPw2" type="password" autocomplete="new-password" required>
+      <div class="error" id="setupErr"></div>
+      <button class="primary" style="width:100%;margin-top:6px" type="submit">Create vault</button>
+    </form>
+    <p class="muted" style="margin-top:14px">Already using My Vault on another device?<br>
+      <button class="small" id="joinBtn" type="button">Get my vault from sync</button>
+      <button class="small" id="importFromSetup" type="button">Restore backup file</button></p>
+  </div>
+</section>
+
+<!-- Unlock -->
+<section id="unlockView" class="wrap center hidden">
+  <div class="card narrow">
+    <h1>Unlock your vault</h1>
+    <form id="unlockForm" autocomplete="off">
+      <label for="unlockPw">Master password</label>
+      <input id="unlockPw" type="password" autocomplete="current-password" required>
+      <div class="error" id="unlockErr"></div>
+      <button class="primary" style="width:100%;margin-top:6px" type="submit" id="unlockBtn">Unlock</button>
+    </form>
+  </div>
+</section>
+
+<!-- Vault -->
+<section id="vaultView" class="wrap hidden">
+  <div class="top">
+    <div class="row between">
+      <h1>My Vault</h1>
+      <div class="row">
+        <button class="small" id="genBtn" type="button">Generator</button>
+        <button class="small" id="menuBtn" type="button">More</button>
+        <button class="small" id="syncBadge" type="button" title="Sync">Sync off</button>
+        <button class="small" id="lockBtn" type="button">Lock</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <input class="grow" id="search" type="search" placeholder="Search sites, usernames, notes" autocomplete="off">
+      <button class="primary" id="addBtn" type="button">+ Add</button>
+    </div>
+  </div>
+  <div id="list" class="list"></div>
+  <p class="muted" style="text-align:center;margin-top:24px">Locks itself after 5 minutes without activity.</p>
+</section>
+
+<!-- Entry editor -->
+<dialog id="entryDlg">
+  <form id="entryForm" class="card" method="dialog" autocomplete="off">
+    <h2 id="entryTitle">Add login</h2>
+    <label for="fSite">Site or app</label>
+    <input id="fSite" required placeholder="e.g. Instagram">
+    <label for="fUrl">Web address (optional)</label>
+    <input id="fUrl" type="text" inputmode="url" placeholder="instagram.com">
+    <label for="fUser">Username or email</label>
+    <input id="fUser" autocomplete="off">
+    <label for="fPw">Password</label>
+    <div class="row">
+      <input class="grow" id="fPw" type="password" autocomplete="off">
+      <button type="button" class="small" id="fPwShow">Show</button>
+      <button type="button" class="small" id="fPwGen">Generate</button>
+    </div>
+    <div class="strength"><div id="fStrength"></div></div>
+    <label for="fNotes">Notes</label>
+    <textarea id="fNotes" placeholder="Security questions, recovery codes, anything else"></textarea>
+    <div class="row between" style="margin-top:16px">
+      <button type="button" class="danger" id="entryDelete">Delete</button>
+      <div class="row">
+        <button type="button" id="entryCancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Generator -->
+<dialog id="genDlg">
+  <div class="card">
+    <h2>Password generator</h2>
+    <div class="row">
+      <div class="grow gen-out" id="genOut"></div>
+      <button class="small" id="genRegen" type="button">New</button>
+      <button class="small primary" id="genCopy" type="button">Copy</button>
+    </div>
+    <label for="genLen">Length: <span id="genLenVal">20</span></label>
+    <input id="genLen" type="range" min="8" max="64" value="20">
+    <div class="checks">
+      <label><input type="checkbox" id="gUpper" checked> Capital letters</label>
+      <label><input type="checkbox" id="gLower" checked> Small letters</label>
+      <label><input type="checkbox" id="gDigits" checked> Numbers</label>
+      <label><input type="checkbox" id="gSymbols" checked> Symbols</label>
+      <label><input type="checkbox" id="gAmbig"> Skip look-alikes (O 0 l 1 I)</label>
+    </div>
+    <div class="row between" style="margin-top:16px">
+      <span class="muted" id="genBits"></span>
+      <div class="row">
+        <button type="button" id="genUse" class="hidden primary">Use this</button>
+        <button type="button" id="genClose">Close</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- More menu -->
+<dialog id="menuDlg">
+  <div class="card">
+    <h2>More</h2>
+    <p class="muted">Your vault is saved in this browser, and on your other devices if sync is on. Download a backup file now and then too. It is encrypted with your master password.</p>
+    <div class="row wrapflex">
+      <button type="button" id="exportBtn">Download backup</button>
+      <button type="button" id="importBtn">Restore backup</button>
+      <button type="button" id="changePwBtn">Change master password</button>
+    </div>
+    <h2 style="margin-top:20px">Sync between devices</h2>
+    <p class="muted" id="syncInfo"></p>
+    <div class="row wrapflex">
+      <button type="button" id="syncSetupBtn">Set up sync</button>
+      <button type="button" id="syncNowBtn">Sync now</button>
+      <button type="button" class="danger" id="syncOffBtn">Turn off sync on this device</button>
+    </div>
+    <div class="row between" style="margin-top:16px">
+      <button type="button" class="danger" id="wipeBtn">Erase vault from this device</button>
+      <button type="button" id="menuClose">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Change master password -->
+<dialog id="pwDlg">
+  <form id="pwForm" class="card" method="dialog" autocomplete="off">
+    <h2>Change master password</h2>
+    <label for="pwOld">Current master password</label>
+    <input id="pwOld" type="password" required>
+    <label for="pwNew">New master password (at least 12 characters)</label>
+    <input id="pwNew" type="password" required minlength="12">
+    <div class="strength"><div id="pwStrength"></div></div>
+    <label for="pwNew2">Type it again</label>
+    <input id="pwNew2" type="password" required>
+    <div class="error" id="pwErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="pwCancel">Cancel</button>
+      <button type="submit" class="primary">Change</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sync setup (this device already has a vault) -->
+<dialog id="syncDlg">
+  <form id="syncForm" class="card" method="dialog" autocomplete="off">
+    <h2>Set up sync</h2>
+    <p class="muted">Sync keeps an encrypted copy of your vault in a private spot in your GitHub account (a "secret gist"). It is locked with your master password, so GitHub can't read it.</p>
+    <ol class="muted" style="padding-left:20px">
+      <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li>
+      <li>Set Expiration to "No expiration" or a year. Only the "gist" box should be ticked.</li>
+      <li>Press "Generate token", copy the code that starts with ghp_, and paste it here.</li>
+    </ol>
+    <label for="syncToken">GitHub sync code</label>
+    <input id="syncToken" required placeholder="ghp_..." autocapitalize="off" spellcheck="false">
+    <div class="error" id="syncErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="syncCancel">Cancel</button>
+      <button type="submit" class="primary" id="syncSave">Turn on sync</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Join from sync (new device) -->
+<dialog id="joinDlg">
+  <form id="joinForm" class="card" method="dialog" autocomplete="off">
+    <h2>Get my vault from sync</h2>
+    <p class="muted">Paste the same GitHub sync code you used on your other device. (Lost it? Make a new one at <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">GitHub</a> with only "gist" ticked.)</p>
+    <label for="joinToken">GitHub sync code</label>
+    <input id="joinToken" required placeholder="ghp_..." autocapitalize="off" spellcheck="false">
+    <div class="error" id="joinErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="joinCancel">Cancel</button>
+      <button type="submit" class="primary" id="joinGo">Get vault</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Remote vault has a different master password -->
+<dialog id="rekeyDlg">
+  <form id="rekeyForm" class="card" method="dialog" autocomplete="off">
+    <h2>Master password changed</h2>
+    <p class="muted">Your synced vault was changed to a new master password on another device. Type the new master password to keep syncing. This device will use it from now on.</p>
+    <label for="rekeyPw">New master password</label>
+    <input id="rekeyPw" type="password" required>
+    <div class="error" id="rekeyErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="rekeyCancel">Later</button>
+      <button type="submit" class="primary">Continue</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Confirm -->
+<dialog id="confirmDlg">
+  <div class="card">
+    <h2 id="confirmTitle">Are you sure?</h2>
+    <p class="muted" id="confirmText"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" id="confirmNo">Cancel</button>
+      <button type="button" class="primary" id="confirmYes">Yes</button>
+    </div>
+  </div>
+</dialog>
+
+<input type="file" id="importFile" accept=".json,application/json" class="hidden">
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/*
+ * Security design (see the notes file next to this app for the full version):
+ *  - Key: PBKDF2-HMAC-SHA256, 600,000 iterations, random 16-byte salt, from the master password.
+ *  - Cipher: AES-256-GCM with a fresh random 12-byte IV on every save. GCM also detects tampering
+ *    and a wrong master password (decryption fails).
+ *  - Only the encrypted blob is stored (localStorage). The master password and key never leave memory,
+ *    and the key is marked non-extractable.
+ *  - The only network access allowed is api.github.com, used by the optional sync. Sync only ever
+ *    uploads the same encrypted blob that is stored locally.
+ */
+const STORE_KEY = "myvault.v1";
+const KDF_ITERATIONS = 600000;
+const AUTO_LOCK_MS = 5 * 60 * 1000;
+const CLIPBOARD_CLEAR_MS = 30 * 1000;
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+// ---------- crypto ----------
+const b64 = {
+  to: (buf) => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); },
+  from: (str) => Uint8Array.from(atob(str), c => c.charCodeAt(0)),
+};
+async function deriveKey(password, salt, iterations) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function encryptVault(key, salt, iterations, data) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const header = { app: "myvault", v: 1, kdf: "PBKDF2-SHA256", iter: iterations, salt: b64.to(salt), iv: b64.to(iv) };
+  // Bind the header to the ciphertext so nobody can swap the salt/iterations unnoticed.
+  const aad = enc.encode(JSON.stringify([header.app, header.v, header.kdf, header.iter, header.salt]));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, enc.encode(JSON.stringify(data)));
+  return { ...header, ct: b64.to(ct) };
+}
+async function decryptWithKey(key, blob) {
+  if (!blob || blob.app !== "myvault" || blob.v !== 1) throw new Error("format");
+  const aad = enc.encode(JSON.stringify([blob.app, blob.v, blob.kdf, blob.iter, blob.salt]));
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.from(blob.iv), additionalData: aad }, key, b64.from(blob.ct));
+  return JSON.parse(dec.decode(pt));
+}
+async function decryptVault(password, blob) {
+  if (!blob || blob.app !== "myvault" || blob.v !== 1) throw new Error("format");
+  const salt = b64.from(blob.salt);
+  const key = await deriveKey(password, salt, blob.iter);
+  return { key, salt, iter: blob.iter, data: await decryptWithKey(key, blob) };
+}
+const sameKdf = (blob, s) => blob.salt === b64.to(s.salt) && blob.iter === s.iter;
+
+// ---------- merge (for sync) ----------
+// Each login has an id and an "updated" time; deletions leave a small marker {id: time}.
+// The newest version of each login wins, and a deletion wins over older edits.
+function canon(d) {
+  const e = [...(d.entries || [])].sort((a, b) => a.id < b.id ? -1 : 1);
+  const del = Object.keys(d.deleted || {}).sort().map(k => [k, d.deleted[k]]);
+  return JSON.stringify([e, del]);
+}
+function mergeData(local, remote) {
+  const deleted = { ...(remote.deleted || {}) };
+  for (const [id, t] of Object.entries(local.deleted || {})) if (!deleted[id] || t > deleted[id]) deleted[id] = t;
+  const byId = new Map();
+  for (const x of [...(remote.entries || []), ...(local.entries || [])]) {
+    const cur = byId.get(x.id);
+    if (!cur || (x.updated || "") > (cur.updated || "")) byId.set(x.id, x);
+  }
+  const entries = [...byId.values()].filter(x => !(deleted[x.id] && deleted[x.id] >= (x.updated || "")));
+  const merged = { ...remote, ...local, entries, deleted };
+  return { merged, localChanged: canon(merged) !== canon(local), remoteChanged: canon(merged) !== canon(remote) };
+}
+
+// ---------- password generator ----------
+const SETS = { upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", lower: "abcdefghijklmnopqrstuvwxyz", digits: "0123456789", symbols: "!@#$%^&*()-_=+[]{};:,.?/~" };
+const AMBIG = /[O0lI1|]/g;
+function randInt(n) { // unbiased, rejection sampling
+  const max = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= max);
+  return buf[0] % n;
+}
+function generatePassword(len, opts) {
+  let sets = Object.keys(SETS).filter(k => opts[k]).map(k => opts.noAmbig ? SETS[k].replace(AMBIG, "") : SETS[k]);
+  if (!sets.length) sets = [SETS.lower];
+  const all = sets.join("");
+  const out = sets.map(s => s[randInt(s.length)]); // at least one from each chosen set
+  while (out.length < len) out.push(all[randInt(all.length)]);
+  for (let i = out.length - 1; i > 0; i--) { const j = randInt(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+  return { pw: out.slice(0, len).join(""), bits: Math.round(len * Math.log2(all.length)) };
+}
+function estimateBits(pw) { // rough guide only
+  if (!pw) return 0;
+  let pool = 0;
+  if (/[a-z]/.test(pw)) pool += 26; if (/[A-Z]/.test(pw)) pool += 26;
+  if (/[0-9]/.test(pw)) pool += 10; if (/[^a-zA-Z0-9]/.test(pw)) pool += 30;
+  const unique = new Set(pw).size;
+  return Math.round(Math.min(pw.length, unique * 1.5) * Math.log2(Math.max(pool, 2)));
+}
+function paintStrength(el, pw) {
+  const bits = estimateBits(pw), pct = Math.min(100, bits / 100 * 100);
+  el.style.width = pct + "%";
+  el.style.background = bits < 45 ? "var(--danger)" : bits < 70 ? "#d99a1e" : "var(--ok)";
+}
+
+// ---------- state ----------
+let session = null; // { key, salt, iter, data: { entries: [] } }
+let lockTimer = null, clipTimer = null, editingId = null, genTarget = null;
+const $ = (id) => document.getElementById(id);
+function loadBlob() { try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch { return null; } }
+async function saveLocal() {
+  const blob = await encryptVault(session.key, session.salt, session.iter, session.data);
+  localStorage.setItem(STORE_KEY, JSON.stringify(blob));
+  return blob;
+}
+async function persist() { await saveLocal(); scheduleSync(); }
+function show(view) {
+  for (const v of ["setupView", "unlockView", "vaultView"]) $(v).classList.toggle("hidden", v !== view);
+  const focus = { setupView: "setupPw", unlockView: "unlockPw", vaultView: null }[view];
+  if (focus) setTimeout(() => $(focus).focus(), 50);
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
+function confirmBox(title, text, yesLabel = "Yes") {
+  return new Promise(res => {
+    $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmYes").textContent = yesLabel;
+    const d = $("confirmDlg");
+    const done = (v) => { d.close(); $("confirmYes").onclick = $("confirmNo").onclick = null; res(v); };
+    $("confirmYes").onclick = () => done(true); $("confirmNo").onclick = () => done(false);
+    d.showModal();
+  });
+}
+function uid() { return b64.to(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/=]/g, ""); }
+
+// ---------- lock / unlock ----------
+function lock() {
+  session = null; editingId = null;
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = "";
+  clearTimeout(lockTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
+  setSyncBadge("off");
+  show(loadBlob() ? "unlockView" : "setupView");
+}
+function bumpLock() { if (!session) return; clearTimeout(lockTimer); lockTimer = setTimeout(() => { lock(); toast("Locked after 5 minutes idle"); }, AUTO_LOCK_MS); }
+["pointerdown", "keydown", "scroll", "touchstart"].forEach(e => document.addEventListener(e, bumpLock, { passive: true }));
+
+$("setupPw").addEventListener("input", e => paintStrength($("setupStrength"), e.target.value));
+$("setupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = $("setupPw").value, b = $("setupPw2").value;
+  if (a.length < 12) return $("setupErr").textContent = "Use at least 12 characters.";
+  if (a !== b) return $("setupErr").textContent = "The two passwords don't match.";
+  $("setupErr").textContent = "Creating…";
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  session = { key: await deriveKey(a, salt, KDF_ITERATIONS), salt, iter: KDF_ITERATIONS, data: { entries: [] } };
+  await persist();
+  $("setupPw").value = $("setupPw2").value = ""; $("setupErr").textContent = "";
+  openVault();
+});
+$("unlockForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("unlockBtn").disabled = true; $("unlockErr").textContent = "Unlocking…";
+  try {
+    session = await decryptVault($("unlockPw").value, loadBlob());
+    if (!Array.isArray(session.data.entries)) session.data.entries = [];
+    $("unlockPw").value = ""; $("unlockErr").textContent = "";
+    openVault();
+  } catch {
+    session = null; $("unlockErr").textContent = "That master password didn't work."; $("unlockPw").select();
+  } finally { $("unlockBtn").disabled = false; }
+});
+async function openVault() {
+  if (pendingJoinToken) { // came here through "Get my vault from sync"
+    session.data.sync = { ...(session.data.sync || {}), token: pendingJoinToken.token, gistId: pendingJoinToken.gistId };
+    pendingJoinToken = null; await saveLocal();
+  }
+  show("vaultView"); render(); bumpLock();
+  setSyncBadge(session.data.sync?.token ? "idle" : "off");
+  syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
+  syncNow();
+}
+$("lockBtn").onclick = lock;
+
+// ---------- list ----------
+function render() {
+  const q = $("search").value.trim().toLowerCase();
+  const entries = session.data.entries
+    .filter(x => !q || [x.site, x.url, x.user, x.notes].some(f => (f || "").toLowerCase().includes(q)))
+    .sort((a, b) => a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
+  const list = $("list"); list.innerHTML = "";
+  if (!entries.length) {
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = session.data.entries.length ? "No logins match your search." : "No logins yet. Tap + Add to save your first one.";
+    list.appendChild(e); return;
+  }
+  for (const x of entries) {
+    const el = document.createElement("div"); el.className = "item";
+    const site = document.createElement("div"); site.className = "site"; site.textContent = x.site;
+    const user = document.createElement("div"); user.className = "user"; user.textContent = x.user || "(no username)";
+    const act = document.createElement("div"); act.className = "actions";
+    const btn = (label, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.className = "small " + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
+    if (x.user) btn("Copy username", () => copy(x.user, "Username copied"));
+    if (x.pw) btn("Copy password", () => copy(x.pw, "Password copied, clears in 30s", true), "primary");
+    if (x.pw) btn("Show", (ev) => {
+      const showing = user.dataset.pw === "1";
+      user.textContent = showing ? (x.user || "(no username)") : (x.user ? x.user + "  ·  " : "") + x.pw;
+      user.dataset.pw = showing ? "0" : "1"; ev.target.textContent = showing ? "Show" : "Hide";
+    });
+    btn("Edit", () => openEditor(x.id));
+    el.append(site, user, act); list.appendChild(el);
+  }
+}
+$("search").addEventListener("input", render);
+
+async function copy(text, msg, sensitive = false) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { // fallback for older browsers / file:// pages
+    const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
+  }
+  toast(msg);
+  if (sensitive) {
+    clearTimeout(clipTimer);
+    clipTimer = setTimeout(async () => { try { if ((await navigator.clipboard.readText()) === text) await navigator.clipboard.writeText(""); } catch { try { await navigator.clipboard.writeText(""); } catch {} } }, CLIPBOARD_CLEAR_MS);
+  }
+}
+
+// ---------- editor ----------
+function openEditor(id) {
+  editingId = id || null;
+  const x = id ? session.data.entries.find(e => e.id === id) : { site: "", url: "", user: "", pw: "", notes: "" };
+  $("entryTitle").textContent = id ? "Edit login" : "Add login";
+  $("fSite").value = x.site; $("fUrl").value = x.url || ""; $("fUser").value = x.user; $("fPw").value = x.pw; $("fNotes").value = x.notes;
+  $("fPw").type = "password"; $("fPwShow").textContent = "Show";
+  $("entryDelete").classList.toggle("hidden", !id);
+  paintStrength($("fStrength"), x.pw);
+  $("entryDlg").showModal(); $("fSite").focus();
+}
+$("addBtn").onclick = () => openEditor(null);
+$("entryCancel").onclick = () => $("entryDlg").close();
+$("fPw").addEventListener("input", e => paintStrength($("fStrength"), e.target.value));
+$("fPwShow").onclick = () => { const p = $("fPw"); p.type = p.type === "password" ? "text" : "password"; $("fPwShow").textContent = p.type === "password" ? "Show" : "Hide"; };
+$("fPwGen").onclick = () => openGenerator(true);
+$("entryForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const site = $("fSite").value.trim(); if (!site) return;
+  const now = new Date().toISOString();
+  const fields = { site, url: $("fUrl").value.trim(), user: $("fUser").value.trim(), pw: $("fPw").value, notes: $("fNotes").value, updated: now };
+  if (editingId) {
+    const x = session.data.entries.find(e => e.id === editingId);
+    if (x.pw && x.pw !== fields.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5);
+    Object.assign(x, fields);
+  } else session.data.entries.push({ id: uid(), created: now, ...fields });
+  await persist(); $("entryDlg").close(); render(); toast("Saved");
+});
+$("entryDelete").onclick = async () => {
+  const x = session.data.entries.find(e => e.id === editingId);
+  if (!(await confirmBox("Delete this login?", `"${x.site}" will be removed from your vault.`, "Delete"))) return;
+  session.data.entries = session.data.entries.filter(e => e.id !== editingId);
+  (session.data.deleted ||= {})[editingId] = new Date().toISOString();
+  await persist(); $("entryDlg").close(); render(); toast("Deleted");
+};
+
+// ---------- generator ----------
+function genOpts() { return { upper: $("gUpper").checked, lower: $("gLower").checked, digits: $("gDigits").checked, symbols: $("gSymbols").checked, noAmbig: $("gAmbig").checked }; }
+function regen() {
+  const len = +$("genLen").value; $("genLenVal").textContent = len;
+  const { pw, bits } = generatePassword(len, genOpts());
+  $("genOut").textContent = pw; $("genBits").textContent = `About ${bits} bits of strength`;
+}
+function openGenerator(forEntry) {
+  genTarget = forEntry ? "entry" : null;
+  $("genUse").classList.toggle("hidden", !forEntry);
+  regen(); $("genDlg").showModal();
+}
+["genLen", "gUpper", "gLower", "gDigits", "gSymbols", "gAmbig"].forEach(id => $(id).addEventListener("input", regen));
+$("genRegen").onclick = regen;
+$("genCopy").onclick = () => copy($("genOut").textContent, "Copied, clears in 30s", true);
+$("genUse").onclick = () => { $("fPw").value = $("genOut").textContent; paintStrength($("fStrength"), $("fPw").value); $("genDlg").close(); };
+$("genClose").onclick = () => $("genDlg").close();
+$("genBtn").onclick = () => openGenerator(false);
+
+// ---------- backup / settings ----------
+$("menuBtn").onclick = () => $("menuDlg").showModal();
+$("menuClose").onclick = () => $("menuDlg").close();
+$("exportBtn").onclick = () => {
+  const raw = localStorage.getItem(STORE_KEY);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+  a.download = `vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast("Backup downloaded (encrypted)");
+};
+const startImport = () => $("importFile").click();
+$("importBtn").onclick = startImport; $("importFromSetup").onclick = startImport;
+$("importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  let blob; try { blob = JSON.parse(await file.text()); } catch { return toast("That file isn't a vault backup"); }
+  if (!blob || blob.app !== "myvault" || !blob.ct) return toast("That file isn't a vault backup");
+  if (loadBlob() && !(await confirmBox("Replace this vault?", "Restoring replaces the vault on this device with the backup. You'll unlock it with the master password the backup was made with.", "Replace"))) return;
+  localStorage.setItem(STORE_KEY, JSON.stringify(blob));
+  lock(); toast("Backup restored. Unlock with its master password.");
+});
+$("changePwBtn").onclick = () => { $("menuDlg").close(); $("pwForm").reset(); $("pwErr").textContent = ""; paintStrength($("pwStrength"), ""); $("pwDlg").showModal(); };
+$("pwCancel").onclick = () => $("pwDlg").close();
+$("pwNew").addEventListener("input", e => paintStrength($("pwStrength"), e.target.value));
+$("pwForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const n = $("pwNew").value;
+  if (n.length < 12) return $("pwErr").textContent = "Use at least 12 characters.";
+  if (n !== $("pwNew2").value) return $("pwErr").textContent = "The new passwords don't match.";
+  $("pwErr").textContent = "Checking…";
+  try { await decryptVault($("pwOld").value, loadBlob()); } catch { return $("pwErr").textContent = "Current master password is wrong."; }
+  await syncNow(); // pick up changes from other devices before switching keys
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  session.key = await deriveKey(n, salt, KDF_ITERATIONS); session.salt = salt; session.iter = KDF_ITERATIONS;
+  const blob = await saveLocal();
+  if (session.data.sync?.gistId) { try { await gist.write(session.data.sync.token, session.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload the new master password. Try Sync now."); } } $("pwDlg").close(); toast("Master password changed. Download a fresh backup.");
+});
+$("wipeBtn").onclick = async () => {
+  if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. A synced copy on GitHub is not touched.", "Erase"))) return;
+  localStorage.removeItem(STORE_KEY); lock(); toast("Vault erased");
+};
+
+// ---------- sync (GitHub secret gist) ----------
+const GH = "https://api.github.com", GIST_FILE = "myvault.json", GIST_DESC = "My Vault encrypted sync (please don't edit)";
+let syncTimer = null, syncInterval = null, syncing = null, syncAgain = false, rekeyAsked = false, pendingJoinToken = null;
+async function ghFetch(token, path, opts = {}) {
+  let res;
+  try {
+    res = await fetch(GH + path, { ...opts, cache: "no-store", headers: {
+      Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+      ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+  } catch { throw new Error("offline"); }
+  if (res.status === 401 || res.status === 403) throw new Error("auth");
+  if (!res.ok) throw new Error("http " + res.status);
+  return res.json();
+}
+const gist = {
+  async find(token) {
+    for (let page = 1; page <= 10; page++) {
+      const list = await ghFetch(token, `/gists?per_page=100&page=${page}`);
+      const hit = list.find(g => g.files && g.files[GIST_FILE]);
+      if (hit) return hit.id;
+      if (list.length < 100) return null;
+    }
+    return null;
+  },
+  async read(token, id) {
+    const g = await ghFetch(token, `/gists/${id}`);
+    const f = g.files && g.files[GIST_FILE];
+    if (!f) return null;
+    if (f.truncated) throw new Error("too big");
+    return JSON.parse(f.content);
+  },
+  async create(token, blob) {
+    const g = await ghFetch(token, "/gists", { method: "POST", body: JSON.stringify({ description: GIST_DESC, public: false, files: { [GIST_FILE]: { content: JSON.stringify(blob) } } }) });
+    return g.id;
+  },
+  async write(token, id, blob) {
+    await ghFetch(token, `/gists/${id}`, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(blob) } } }) });
+  },
+};
+function setSyncBadge(state, detail) {
+  const b = $("syncBadge");
+  const t = { off: "Sync off", idle: "Sync on", busy: "Syncing…", ok: "Synced", error: "Sync problem", offline: "Offline" }[state];
+  b.textContent = t; b.dataset.state = state;
+  b.style.color = state === "error" ? "var(--danger)" : state === "ok" ? "var(--ok)" : "";
+  const when = state === "ok" ? ` Last synced at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "";
+  $("syncInfo").textContent = state === "off"
+    ? "Sync is off. Turn it on to use the same vault on your phone and computer."
+    : (detail || "Sync is on. Changes go to your other devices automatically.") + when;
+  $("syncSetupBtn").classList.toggle("hidden", state !== "off");
+  $("syncNowBtn").classList.toggle("hidden", state === "off");
+  $("syncOffBtn").classList.toggle("hidden", state === "off");
+}
+function scheduleSync() { if (!session?.data.sync?.token) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 1200); }
+async function syncNow() {
+  if (!session?.data.sync?.token) return;
+  if (syncing) { syncAgain = true; return syncing; }
+  syncing = (async () => {
+    const me = session; setSyncBadge("busy");
+    try {
+      const s = me.data.sync;
+      if (!s.gistId) { s.gistId = await gist.find(s.token); }
+      const remote = s.gistId ? await gist.read(s.token, s.gistId) : null;
+      if (!remote) {
+        const blob = await saveLocal();
+        s.gistId = s.gistId ? (await gist.write(s.token, s.gistId, blob), s.gistId) : await gist.create(s.token, blob);
+        await saveLocal();
+      } else if (!sameKdf(remote, me)) {
+        setSyncBadge("error", "Your synced vault uses a different master password.");
+        if (!rekeyAsked) { rekeyAsked = true; pendingRemote = remote; $("rekeyForm").reset(); $("rekeyErr").textContent = ""; if ($("menuDlg").open) $("menuDlg").close(); $("rekeyDlg").showModal(); }
+        return;
+      } else {
+        await applyRemote(me, remote);
+      }
+      if (session === me) setSyncBadge("ok");
+    } catch (err) {
+      if (session !== me) return;
+      if (err.message === "auth") setSyncBadge("error", "GitHub didn't accept the sync code. It may have expired. Turn sync off and set it up again with a new code.");
+      else if (err.message === "offline") setSyncBadge("offline", "You're offline. Your changes are saved here and will sync when you're back online.");
+      else setSyncBadge("error", "Sync failed (" + err.message + "). It will try again.");
+    } finally {
+      syncing = null;
+      if (syncAgain && session === me) { syncAgain = false; syncNow(); }
+    }
+  })();
+  return syncing;
+}
+async function applyRemote(me, remote) {
+  const remoteData = await decryptWithKey(me.key, remote);
+  const { merged, localChanged, remoteChanged } = mergeData(me.data, remoteData);
+  if (session !== me) return;
+  me.data = merged;
+  const blob = await saveLocal();
+  if (localChanged) { render(); }
+  if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob);
+}
+let pendingRemote = null;
+$("rekeyCancel").onclick = () => $("rekeyDlg").close();
+$("rekeyForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("rekeyErr").textContent = "Checking…";
+  let r; try { r = await decryptVault($("rekeyPw").value, pendingRemote); } catch { return $("rekeyErr").textContent = "That password didn't open the synced vault."; }
+  const me = session;
+  me.key = r.key; me.salt = r.salt; me.iter = r.iter;
+  const { merged, remoteChanged } = mergeData(me.data, r.data);
+  me.data = merged; const blob = await saveLocal(); render();
+  try { if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload. It will try again."); }
+  $("rekeyDlg").close(); rekeyAsked = false; toast("Using the new master password");
+});
+$("syncBadge").onclick = () => { $("menuDlg").showModal(); };
+$("syncNowBtn").onclick = async () => { await syncNow(); if ($("syncBadge").dataset.state === "ok") toast("Synced"); };
+$("syncSetupBtn").onclick = () => { $("menuDlg").close(); $("syncForm").reset(); $("syncErr").textContent = ""; $("syncDlg").showModal(); };
+$("syncCancel").onclick = () => $("syncDlg").close();
+$("syncForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const token = $("syncToken").value.trim(); $("syncErr").textContent = "Connecting to GitHub…"; $("syncSave").disabled = true;
+  try {
+    const gistId = await gist.find(token);
+    session.data.sync = { token, gistId };
+    await saveLocal(); $("syncDlg").close(); setSyncBadge("idle");
+    await syncNow();
+    if ($("syncBadge").dataset.state === "ok") toast(gistId ? "Sync on. Combined with your synced vault." : "Sync on");
+  } catch (err) {
+    $("syncErr").textContent = err.message === "auth" ? "GitHub didn't accept that code. Check you copied all of it and ticked \"gist\"." :
+      err.message === "offline" ? "Couldn't reach GitHub. Check your internet connection." : "Something went wrong (" + err.message + ").";
+  } finally { $("syncSave").disabled = false; }
+});
+$("syncOffBtn").onclick = async () => {
+  if (!(await confirmBox("Turn off sync here?", "This device stops syncing. Your logins stay here, and the synced copy stays on GitHub for your other devices.", "Turn off"))) return;
+  delete session.data.sync; await saveLocal(); setSyncBadge("off"); toast("Sync off on this device");
+};
+$("joinBtn").onclick = () => { $("joinForm").reset(); $("joinErr").textContent = ""; $("joinDlg").showModal(); };
+$("joinCancel").onclick = () => $("joinDlg").close();
+$("joinForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const token = $("joinToken").value.trim(); $("joinErr").textContent = "Looking for your vault…"; $("joinGo").disabled = true;
+  try {
+    const gistId = await gist.find(token);
+    const blob = gistId && await gist.read(token, gistId);
+    if (!blob || blob.app !== "myvault") { $("joinErr").textContent = "No synced vault found for this code. Turn on sync on your other device first."; return; }
+    localStorage.setItem(STORE_KEY, JSON.stringify(blob));
+    $("joinDlg").close(); lock(); pendingJoinToken = { token, gistId };
+    toast("Found it. Unlock with your master password.");
+  } catch (err) {
+    $("joinErr").textContent = err.message === "auth" ? "GitHub didn't accept that code." :
+      err.message === "offline" ? "Couldn't reach GitHub. Check your internet connection." : "Something went wrong (" + err.message + ").";
+  } finally { $("joinGo").disabled = false; }
+});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && session) syncNow(); });
+window.addEventListener("online", () => { if (session) syncNow(); });
+
+// ---------- install / offline ----------
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+// ---------- start ----------
+if (!window.crypto || !crypto.subtle) {
+  document.body.innerHTML = '<div class="wrap"><div class="card">This browser can\'t run the vault securely. Open it in an up-to-date Chrome, Safari, Edge or Firefox.</div></div>';
+} else lock();
+
+// Exposed for the automated tests only.
+window.__vaultTest = { deriveKey, encryptVault, decryptVault, generatePassword, mergeData };
+</script>
+</body>
+</html>
