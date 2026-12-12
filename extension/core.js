@@ -23,10 +23,11 @@ const b64 = {
 // In the extension the raw key bytes are handed to the background worker (chrome.storage.session,
 // memory only, cleared when the browser closes) so it can fill and save logins while unlocked.
 const IS_EXT = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id && chrome.storage);
+const IS_ANDROID = typeof KeyhiveAndroid !== "undefined"; // the Android app (WebView bridge)
 const RAW = new WeakMap();
 async function keyFromRaw(raw) {
   const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
-  if (IS_EXT) RAW.set(key, new Uint8Array(raw));
+  if (IS_EXT || IS_ANDROID) RAW.set(key, new Uint8Array(raw));
   return key;
 }
 async function deriveKey(password, salt, iterations) {
@@ -120,13 +121,14 @@ const gist = {
 const store = {
   cache: null,
   async init() {
-    if (IS_EXT) { const r = await chrome.storage.local.get(STORE_KEY); this.cache = r[STORE_KEY] || null; }
+    if (IS_ANDROID) { try { this.cache = JSON.parse(KeyhiveAndroid.loadBlob() || "null"); } catch { this.cache = null; } }
+    else if (IS_EXT) { const r = await chrome.storage.local.get(STORE_KEY); this.cache = r[STORE_KEY] || null; }
     else { try { this.cache = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { this.cache = null; } }
     return this.cache;
   },
   get() { return this.cache; },
-  async set(blob) { this.cache = blob; if (IS_EXT) await chrome.storage.local.set({ [STORE_KEY]: blob }); else localStorage.setItem(STORE_KEY, JSON.stringify(blob)); },
-  async remove() { this.cache = null; if (IS_EXT) await chrome.storage.local.remove(STORE_KEY); else localStorage.removeItem(STORE_KEY); },
+  async set(blob) { this.cache = blob; if (IS_ANDROID) KeyhiveAndroid.saveBlob(JSON.stringify(blob)); else if (IS_EXT) await chrome.storage.local.set({ [STORE_KEY]: blob }); else localStorage.setItem(STORE_KEY, JSON.stringify(blob)); },
+  async remove() { this.cache = null; if (IS_ANDROID) KeyhiveAndroid.saveBlob(""); else if (IS_EXT) await chrome.storage.local.remove(STORE_KEY); else localStorage.removeItem(STORE_KEY); },
 };
 
 // ---------- matching logins to websites ----------
@@ -177,16 +179,20 @@ function uid() { return b64.to(crypto.getRandomValues(new Uint8Array(9))).replac
 // Save or update a login captured from a website (used by the extension). Returns "added", "updated" or "same".
 function applySave(data, item) {
   const now = new Date().toISOString();
-  const host = hostOf(item.url) || item.host;
+  const host = hostOf(item.url) || item.host || "";
   const user = (item.username || "").trim();
-  const same = data.entries.find(x => entryMatchesHost(x, host) && (x.user || "").toLowerCase() === user.toLowerCase());
+  const fits = (x) => item.app ? (x.android === item.app || (!!host && entryMatchesHost(x, host)) || (!!hostOf(x.url) && baseDomain(hostOf(x.url)) === item.app.split(".").slice(0, 2).reverse().join("."))) : entryMatchesHost(x, host);
+  const same = data.entries.find(x => fits(x) && (x.user || "").toLowerCase() === user.toLowerCase());
   if (same) {
     if (same.pw === item.password) return "same";
     if (same.pw) { (same.history ||= []).unshift({ pw: same.pw, until: now }); same.history.splice(5); }
     same.pw = item.password; same.pwChanged = now; same.updated = now; delete same.leaked;
+    if (item.app) same.android = item.app;
     return "updated";
   }
-  data.entries.push({ id: uid(), created: now, updated: now, pwChanged: now, site: siteNameFor(host), url: "https://" + host,
-    user, pw: item.password, notes: "", folder: "", totp: "", fav: false });
+  const e = { id: uid(), created: now, updated: now, pwChanged: now, site: item.siteName || siteNameFor(host), url: host ? "https://" + host : "",
+    user, pw: item.password, notes: "", folder: "", totp: "", fav: false };
+  if (item.app) e.android = item.app;
+  data.entries.push(e);
   return "added";
 }

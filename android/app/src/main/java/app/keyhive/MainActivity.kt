@@ -1,0 +1,149 @@
+package app.keyhive
+
+import android.annotation.SuppressLint
+import android.app.assist.AssistStructure
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
+import android.provider.Settings
+import android.view.WindowManager
+import android.view.autofill.AutofillManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+
+/** The Keyhive app: the same vault screens as the website, plus a bridge to Android autofill. */
+class MainActivity : FragmentActivity() {
+    companion object {
+        const val EXTRA_AUTH = "keyhive_autofill_auth"
+        const val EXTRA_SAVE = "keyhive_autofill_save"
+        private const val ORIGIN_HOST = "appassets.androidplatform.net"
+    }
+
+    private lateinit var web: WebView
+    private val main = Handler(Looper.getMainLooper())
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingBackup: String? = null
+
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null
+    }
+    private val createDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val data = pendingBackup; pendingBackup = null
+        if (uri != null && data != null) {
+            contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) }
+            js("toast('Backup saved (encrypted)')")
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // No screenshots or previews of your passwords in the recent apps list.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val loader = WebViewAssetLoader.Builder().setDomain(ORIGIN_HOST)
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        web = WebView(this)
+        web.settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = true
+            allowFileAccess = false; allowContentAccess = false
+            setSupportMultipleWindows(false)
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                loader.shouldInterceptRequest(request.url)
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.url.host == ORIGIN_HOST) return false
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) } // e.g. the GitHub sync-code page
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null); fileCallback = cb
+                pickFile.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                return true
+            }
+        }
+        web.addJavascriptInterface(Bridge(), "KeyhiveAndroid")
+        setContentView(web)
+        web.loadUrl("https://$ORIGIN_HOST/assets/index.html")
+    }
+
+    private fun js(code: String) = main.post { if (!isFinishing) web.evaluateJavascript(code, null) }
+
+    /** Called after you unlock when Android asked Keyhive to fill another app. */
+    private fun finishAutofillAuth() {
+        @Suppress("DEPRECATION")
+        val structure: AssistStructure? = if (Build.VERSION.SDK_INT >= 33)
+            intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
+        else intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
+        val response = structure?.let { FillBuilder.build(this, StructureParser.parse(it)) }
+        if (response != null) setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, response))
+        else setResult(RESULT_CANCELED)
+        finish()
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun loadBlob(): String = VaultSession.readBlobText(this@MainActivity)
+        @JavascriptInterface fun saveBlob(json: String) = VaultSession.writeBlob(this@MainActivity, json)
+        @JavascriptInterface fun session(): String = VaultSession.sessionJson()
+        @JavascriptInterface fun takePending(): String = VaultSession.takePending()
+        @JavascriptInterface fun isSaveFlow(): Boolean = intent.getBooleanExtra(EXTRA_SAVE, false)
+        @JavascriptInterface fun locked() = VaultSession.lock()
+        @JavascriptInterface fun unlocked(raw: String, salt: String, iter: Int) {
+            VaultSession.unlock(raw, salt, iter)
+            if (intent.getBooleanExtra(EXTRA_AUTH, false)) main.post { finishAutofillAuth() }
+        }
+        @JavascriptInterface fun saveDone() {
+            if (intent.getBooleanExtra(EXTRA_SAVE, false)) main.postDelayed({ finish() }, 1400)
+        }
+        @JavascriptInterface fun copy(text: String, sensitive: Boolean) = main.post {
+            val cm = getSystemService(ClipboardManager::class.java)
+            val clip = ClipData.newPlainText("Keyhive", text)
+            if (sensitive) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            cm.setPrimaryClip(clip)
+            if (sensitive) main.postDelayed({
+                runCatching { if (cm.primaryClip?.getItemAt(0)?.text?.toString() == text) cm.clearPrimaryClip() }
+            }, 30_000)
+        }
+        @JavascriptInterface fun saveBackup(json: String) = main.post {
+            pendingBackup = json
+            createDoc.launch("keyhive-backup-" + java.time.LocalDate.now() + ".json")
+        }
+        @JavascriptInterface fun autofillEnabled(): Boolean =
+            getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true
+        @JavascriptInterface fun enableAutofill() = main.post {
+            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:$packageName"))) }
+                .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+        }
+        @JavascriptInterface fun bioAvailable(): Boolean = Bio.available(this@MainActivity)
+        @JavascriptInterface fun bioEnrolled(salt: String): Boolean = Bio.enrolled(this@MainActivity, salt)
+        @JavascriptInterface fun bioOff() = Bio.off(this@MainActivity)
+        @JavascriptInterface fun bioEnroll(raw: String, salt: String) = main.post {
+            Bio.enroll(this@MainActivity, raw, salt) { ok, msg -> js("khAndroidBioDone(${ok}, ${JSONObject.quote(msg)})") }
+        }
+        @JavascriptInterface fun bioUnlock() = main.post {
+            Bio.unlock(this@MainActivity) { raw -> js("khAndroidBioResult(${if (raw == null) "null" else JSONObject.quote(raw)})") }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        js("window.khAndroidResume && khAndroidResume()")
+    }
+}

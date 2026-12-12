@@ -65,6 +65,7 @@ function lock() {
   clearTimeout(lockTimer); clearTimeout(otpTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
   setSyncBadge("off");
   if (IS_EXT) chrome.storage.session.remove("khSession");
+  if (IS_ANDROID) KeyhiveAndroid.locked();
   $("bioUnlockBtn").classList.toggle("hidden", !bioUsable());
   show(loadBlob() ? "unlockView" : "setupView");
 }
@@ -102,6 +103,7 @@ async function openVault() {
     pendingJoinToken = null; await saveLocal();
   }
   if (IS_EXT) await extOpened();
+  if (IS_ANDROID) await androidOpened();
   show("vaultView"); render(); bumpLock();
   setSyncBadge(session.data.sync?.token ? "idle" : "off");
   syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
@@ -216,6 +218,7 @@ async function tickOtp() {
 $("search").addEventListener("input", render);
 
 async function copy(text, msg, sensitive = false) {
+  if (IS_ANDROID) { KeyhiveAndroid.copy(text, sensitive); toast(msg); return; }
   try { await navigator.clipboard.writeText(text); }
   catch { // fallback for older browsers / file:// pages
     const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
@@ -293,6 +296,7 @@ $("genBtn").onclick = () => openGenerator(false);
 $("menuBtn").onclick = () => $("menuDlg").showModal();
 $("menuClose").onclick = () => $("menuDlg").close();
 $("exportBtn").onclick = () => {
+  if (IS_ANDROID) { KeyhiveAndroid.saveBackup(JSON.stringify(store.get())); return; }
   const raw = JSON.stringify(store.get());
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
@@ -326,6 +330,7 @@ $("pwForm").addEventListener("submit", async (e) => {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   session.key = await deriveKey(n, salt, KDF_ITERATIONS); session.salt = salt; session.iter = KDF_ITERATIONS;
   if (IS_EXT) extPublish();
+  if (IS_ANDROID) androidPublish();
   const blob = await saveLocal();
   if (session.data.sync?.gistId) { try { await gist.write(session.data.sync.token, session.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload the new master password. Try Sync now."); } } $("pwDlg").close(); toast("Master password changed. Download a fresh backup.");
 });
@@ -340,6 +345,7 @@ $("wipeBtn").onclick = async () => {
 const BIO_KEY = "myvault.bio";
 const bioLoad = () => { try { return JSON.parse(localStorage.getItem(BIO_KEY)); } catch { return null; } };
 function bioUsable() {
+  if (IS_ANDROID) { const b = loadBlob(); return !!b && KeyhiveAndroid.bioEnrolled(b.salt); }
   const bio = bioLoad(), blob = loadBlob();
   if (!bio || !blob) return false;
   if (bio.vaultSalt !== blob.salt || bio.iter !== blob.iter) { localStorage.removeItem(BIO_KEY); return false; } // master password changed
@@ -360,6 +366,13 @@ async function prfEval(credId, prfSalt) {
 }
 function bioRefreshMenu() {
   const on = bioUsable();
+  if (IS_ANDROID) {
+    const avail = KeyhiveAndroid.bioAvailable();
+    $("bioInfo").textContent = !avail ? "This phone has no fingerprint or face unlock set up in Android settings." :
+      on ? "On. Unlock with your fingerprint." : "Unlock with your fingerprint instead of typing your master password.";
+    $("bioSetupBtn").classList.toggle("hidden", on || !avail); $("bioOffBtn").classList.toggle("hidden", !on);
+    return;
+  }
   $("bioInfo").textContent = !window.PublicKeyCredential ? "This browser doesn't support fingerprint/face unlock." :
     on ? "On. You can unlock this device with your fingerprint, face or screen lock." : "Unlock with your fingerprint, face or screen lock instead of typing your master password on this device.";
   $("bioSetupBtn").classList.toggle("hidden", on || !window.PublicKeyCredential);
@@ -369,13 +382,14 @@ $("menuBtn").addEventListener("click", bioRefreshMenu);
 $("syncBadge").addEventListener("click", bioRefreshMenu);
 $("bioSetupBtn").onclick = () => { $("menuDlg").close(); $("bioForm").reset(); $("bioErr").textContent = ""; $("bioDlg").showModal(); };
 $("bioCancel").onclick = () => $("bioDlg").close();
-$("bioOffBtn").onclick = () => { localStorage.removeItem(BIO_KEY); bioRefreshMenu(); toast("Fingerprint/face unlock turned off here"); };
+$("bioOffBtn").onclick = () => { if (IS_ANDROID) KeyhiveAndroid.bioOff(); localStorage.removeItem(BIO_KEY); bioRefreshMenu(); toast("Fingerprint/face unlock turned off here"); };
 $("bioForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pw = $("bioPw").value, blob = loadBlob();
   $("bioErr").textContent = "Checking…"; $("bioGo").disabled = true;
   try {
-    try { await decryptVault(pw, blob); } catch { $("bioErr").textContent = "That master password is wrong."; return; }
+    let check; try { check = await decryptVault(pw, blob); } catch { $("bioErr").textContent = "That master password is wrong."; return; }
+    if (IS_ANDROID) { $("bioErr").textContent = "Touch the fingerprint sensor…"; KeyhiveAndroid.bioEnroll(b64.to(RAW.get(check.key)), blob.salt); return; }
     $("bioErr").textContent = "Follow your device's prompt…";
     const prfSalt = crypto.getRandomValues(new Uint8Array(32));
     let cred;
@@ -403,6 +417,7 @@ $("bioForm").addEventListener("submit", async (e) => {
   finally { $("bioGo").disabled = false; $("bioPw").value = ""; }
 });
 $("bioUnlockBtn").onclick = async () => {
+  if (IS_ANDROID) { $("unlockErr").textContent = ""; KeyhiveAndroid.bioUnlock(); return; }
   const bio = bioLoad(), blob = loadBlob();
   $("unlockErr").textContent = "Follow your device's prompt…";
   try {
@@ -608,6 +623,7 @@ $("rekeyForm").addEventListener("submit", async (e) => {
   const me = session;
   me.key = r.key; me.salt = r.salt; me.iter = r.iter;
   if (IS_EXT) extPublish();
+  if (IS_ANDROID) androidPublish();
   const { merged, remoteChanged } = mergeData(me.data, r.data);
   me.data = merged; const blob = await saveLocal(); render();
   try { if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload. It will try again."); }
@@ -656,7 +672,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("online", () => { if (session) syncNow(); });
 
 // ---------- install / offline ----------
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+if (!IS_ANDROID && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
@@ -711,6 +727,58 @@ async function extStart() {
   lock();
 }
 
+// ---------- Android app bridge ----------
+function androidPublish() { const raw = RAW.get(session.key); if (raw) KeyhiveAndroid.unlocked(b64.to(raw), b64.to(session.salt), session.iter); }
+async function androidOpened() {
+  androidPublish();
+  let p = []; try { p = JSON.parse(KeyhiveAndroid.takePending() || "[]"); } catch {}
+  if (p.length) {
+    const results = p.map(item => applySave(session.data, item));
+    const n = results.filter(r => r !== "same").length;
+    if (n) { await saveLocal(); scheduleSync(); }
+    toast(n ? (results.includes("updated") && n === 1 ? "Password updated ✓" : `Saved ${n} login${n > 1 ? "s" : ""} ✓`) : "Already saved ✓");
+  }
+  if (KeyhiveAndroid.isSaveFlow()) KeyhiveAndroid.saveDone();
+}
+async function androidOpenWithRaw(rawB64) {
+  const blob = loadBlob(); if (!blob) return false;
+  try {
+    const key = await keyFromRaw(b64.from(rawB64));
+    session = { key, salt: b64.from(blob.salt), iter: blob.iter, data: await decryptWithKey(key, blob) };
+    if (!Array.isArray(session.data.entries)) session.data.entries = [];
+    await openVault(); return true;
+  } catch { session = null; return false; }
+}
+window.khAndroidBioResult = async (raw) => {
+  if (!raw || !(await androidOpenWithRaw(raw))) $("unlockErr").textContent = "Fingerprint didn't work. Use your master password.";
+};
+window.khAndroidBioDone = (ok, msg) => {
+  $("bioGo").disabled = false;
+  if (ok) { $("bioDlg").close(); toast("Done! Next time, unlock with your fingerprint."); }
+  else $("bioErr").textContent = "Not turned on: " + msg;
+};
+function androidAutofillRefresh() {
+  const on = KeyhiveAndroid.autofillEnabled();
+  $("afInfo").textContent = on ? "On. Keyhive offers your logins in apps and in Chrome, and asks to save new ones." :
+    "Turn this on so Keyhive can fill in and save logins in other apps (Instagram, banking apps…) and in Chrome.";
+  $("afBtn").textContent = on ? "Autofill settings" : "Turn on Keyhive autofill";
+}
+window.khAndroidResume = () => { if (!$("afSection").classList.contains("hidden")) androidAutofillRefresh(); };
+async function androidStart() {
+  $("afSection").classList.remove("hidden");
+  $("afBtn").onclick = () => KeyhiveAndroid.enableAutofill();
+  $("menuBtn").addEventListener("click", androidAutofillRefresh);
+  $("syncBadge").addEventListener("click", androidAutofillRefresh);
+  $("bioSection").querySelector("h2").textContent = "Fingerprint unlock";
+  $("bioUnlockBtn").textContent = "Unlock with fingerprint";
+  let s = null; try { s = JSON.parse(KeyhiveAndroid.session() || "null"); } catch {}
+  const blob = loadBlob();
+  if (s && blob && s.salt === blob.salt && s.iter === blob.iter && await androidOpenWithRaw(s.raw)) return;
+  lock();
+  // Opened by Android to fill or save: go straight to fingerprint if it's set up.
+  if (bioUsable()) KeyhiveAndroid.bioUnlock();
+}
+
 // ---------- start ----------
 (async () => {
   if (!window.crypto || !crypto.subtle) {
@@ -719,6 +787,7 @@ async function extStart() {
   }
   await store.init();
   if (IS_EXT) { $("openTabBtn").onclick = openFullPage; await extStart(); }
+  else if (IS_ANDROID) { $("openTabBtn").classList.add("hidden"); await androidStart(); }
   else { $("openTabBtn").classList.add("hidden"); lock(); }
 })();
 
