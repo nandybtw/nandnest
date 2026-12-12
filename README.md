@@ -13,6 +13,8 @@ A password manager you own. It runs in the browser, installs like an app on your
 - Folders (Social, Banking, Work, or your own) with quick filter buttons, and ★ favourites that stay at the top.
 - Coloured letter icons for each site. They're drawn on your device, so no site learns which accounts you have.
 - 2FA codes: paste a site's 2FA setup key and My Vault shows the 6-digit login code, like Google Authenticator.
+- Password health check (More → Password health check): a score out of 100, with weak, reused, old (over a year) and leaked passwords listed. Tap one to fix it.
+- Leak check uses Have I Been Pwned's private range lookup. Only the first 5 characters of each password's SHA-1 fingerprint are sent, never the password.
 - Import from Chrome, Edge, Firefox, Bitwarden, LastPass and most apps that export a passwords CSV. Duplicates are skipped. Delete the CSV afterwards, since it isn't encrypted.
 - Locks after 5 minutes idle.
 - Encrypted backup file, restore, change master password, erase vault.
@@ -22,7 +24,7 @@ A password manager you own. It runs in the browser, installs like an app on your
 - Your master password goes through PBKDF2-SHA256 with 600,000 rounds and a random salt to make a 256-bit key.
 - The vault is encrypted with AES-256-GCM, with a fresh random IV on every save. A wrong password or a tampered file won't open.
 - Only encrypted data is saved, both in the browser and on GitHub. The master password is never stored or sent. The GitHub sync code is stored inside the encrypted vault.
-- The page can only talk to api.github.com (content security policy), and only for sync.
+- The page can only talk to api.github.com (sync) and api.pwnedpasswords.com (leak check, only when you press it). This is enforced by its content security policy.
 
 ## Setting it up
 1. Host these files on GitHub Pages (free). The code becomes public, which is normal for password managers and is safe because it holds no passwords. Your vault never goes in the code.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1b2433">
 <title>My Vault</title>
@@ -215,6 +215,7 @@
 <dialog id="menuDlg">
   <div class="card">
     <h2>More</h2>
+    <button type="button" class="primary" id="healthBtn" style="width:100%;margin-bottom:12px">Password health check</button>
     <p class="muted">Your vault is saved in this browser, and on your other devices if sync is on. Download a backup file now and then too. It is encrypted with your master password.</p>
     <div class="row wrapflex">
       <button type="button" id="exportBtn">Download backup</button>
@@ -305,6 +306,23 @@
   </form>
 </dialog>
 
+<!-- Health -->
+<dialog id="healthDlg">
+  <div class="card">
+    <h2>Password health</h2>
+    <div id="healthScore" style="font-size:1.6rem;font-weight:700"></div>
+    <p class="muted" id="healthSummary"></p>
+    <div id="healthList"></div>
+    <div class="card" style="background:var(--bg);margin-top:14px;padding:14px">
+      <strong>Check for leaked passwords</strong>
+      <p class="muted" style="margin:6px 0 10px">Checks each password against billions leaked in past data breaches (Have I Been Pwned). Your passwords never leave this device: only the first 5 characters of a scrambled fingerprint of each one are sent, so nobody can work out the password.</p>
+      <button type="button" id="leakBtn">Check for leaks</button>
+      <span class="muted" id="leakStatus" style="margin-left:8px"></span>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" id="healthClose">Close</button></div>
+  </div>
+</dialog>
+
 <!-- Confirm -->
 <dialog id="confirmDlg">
   <div class="card">
@@ -330,8 +348,8 @@
  *    and a wrong master password (decryption fails).
  *  - Only the encrypted blob is stored (localStorage). The master password and key never leave memory,
  *    and the key is marked non-extractable.
- *  - The only network access allowed is api.github.com, used by the optional sync. Sync only ever
- *    uploads the same encrypted blob that is stored locally.
+ *  - Network access is limited to api.github.com (optional sync) and api.pwnedpasswords.com (leak check,
+ *    only when asked, sending just a 5-character SHA-1 prefix: k-anonymity).
  */
 const STORE_KEY = "myvault.v1";
 const KDF_ITERATIONS = 600000;
@@ -647,9 +665,9 @@ $("entryForm").addEventListener("submit", async (e) => {
     folder: $("fFolder").value.trim(), totp, fav: $("fFav").checked, updated: now };
   if (editingId) {
     const x = session.data.entries.find(e => e.id === editingId);
-    if (x.pw && x.pw !== fields.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5);
+    if (x.pw !== fields.pw) { if (x.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5); fields.pwChanged = now; delete x.leaked; }
     Object.assign(x, fields);
-  } else session.data.entries.push({ id: uid(), created: now, ...fields });
+  } else session.data.entries.push({ id: uid(), created: now, pwChanged: now, ...fields });
   await persist(); $("entryDlg").close(); render(); toast("Saved");
 });
 $("entryDelete").onclick = async () => {
@@ -719,6 +737,71 @@ $("pwForm").addEventListener("submit", async (e) => {
 $("wipeBtn").onclick = async () => {
   if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. A synced copy on GitHub is not touched.", "Erase"))) return;
   localStorage.removeItem(STORE_KEY); lock(); toast("Vault erased");
+};
+
+// ---------- password health ----------
+const OLD_DAYS = 365;
+function healthReport() {
+  const es = session.data.entries.filter(x => x.pw);
+  const count = {}; for (const x of es) count[x.pw] = (count[x.pw] || 0) + 1;
+  const now = Date.now();
+  const issues = es.map(x => {
+    const list = [];
+    if (x.leaked) list.push(["leaked", `Found in ${x.leaked.toLocaleString()} leaked passwords. Change it now.`]);
+    if (count[x.pw] > 1) list.push(["reused", `Same password used on ${count[x.pw] - 1} other login${count[x.pw] > 2 ? "s" : ""}.`]);
+    if (x.pw.length < 10 || estimateBits(x.pw) < 50) list.push(["weak", "Weak: short or easy to guess."]);
+    const changed = Date.parse(x.pwChanged || x.created || "");
+    if (changed && now - changed > OLD_DAYS * 864e5) list.push(["old", `Not changed in over ${Math.floor((now - changed) / 864e5 / 365)} year(s).`]);
+    return { x, list };
+  }).filter(r => r.list.length);
+  const rank = { leaked: 0, reused: 1, weak: 2, old: 3 };
+  issues.sort((a, b) => rank[a.list[0][0]] - rank[b.list[0][0]] || a.x.site.localeCompare(b.x.site));
+  const bad = issues.filter(r => r.list.some(([k]) => k !== "old")).length;
+  const score = es.length ? Math.round(100 * (es.length - bad) / es.length) : 100;
+  const n = (k) => issues.filter(r => r.list.some(([t]) => t === k)).length;
+  return { total: es.length, issues, score, counts: { leaked: n("leaked"), reused: n("reused"), weak: n("weak"), old: n("old") } };
+}
+function renderHealth() {
+  const r = healthReport();
+  $("healthScore").textContent = r.total ? `${r.score} / 100` : "No passwords yet";
+  $("healthScore").style.color = r.score >= 90 ? "var(--ok)" : r.score >= 60 ? "#d99a1e" : "var(--danger)";
+  const c = r.counts, parts = [];
+  if (c.leaked) parts.push(`${c.leaked} leaked`); if (c.reused) parts.push(`${c.reused} reused`); if (c.weak) parts.push(`${c.weak} weak`); if (c.old) parts.push(`${c.old} old`);
+  $("healthSummary").textContent = !r.total ? "" : parts.length ? `${r.total} passwords checked: ${parts.join(", ")}. Tap a login to fix it. The Generate button makes a strong new one.` : `All ${r.total} passwords look good.`;
+  const list = $("healthList"); list.innerHTML = "";
+  for (const { x, list: probs } of r.issues) {
+    const el = document.createElement("button"); el.type = "button"; el.className = "item"; el.style.cssText = "display:block;width:100%;text-align:left;margin-top:8px";
+    const t = document.createElement("div"); t.className = "site"; t.textContent = x.site + (x.user ? ` (${x.user})` : "");
+    el.appendChild(t);
+    for (const [kind, msg] of probs) { const m = document.createElement("div"); m.className = "user"; m.style.color = kind === "old" ? "" : "var(--danger)"; m.textContent = msg; el.appendChild(m); }
+    el.onclick = () => { $("healthDlg").close(); openEditor(x.id); };
+    list.appendChild(el);
+  }
+}
+async function sha1Hex(text) { const h = await crypto.subtle.digest("SHA-1", enc.encode(text)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase(); }
+async function leakCount(pw) {
+  const hash = await sha1Hex(pw), prefix = hash.slice(0, 5), suffix = hash.slice(5);
+  const res = await fetch("https://api.pwnedpasswords.com/range/" + prefix, { headers: { "Add-Padding": "true" }, cache: "no-store", referrerPolicy: "no-referrer" });
+  if (!res.ok) throw new Error("http " + res.status);
+  for (const line of (await res.text()).split("\n")) { const [suf, n] = line.trim().split(":"); if (suf === suffix) return +n; }
+  return 0;
+}
+$("healthBtn").onclick = () => { $("menuDlg").close(); $("leakStatus").textContent = ""; renderHealth(); $("healthDlg").showModal(); };
+$("healthClose").onclick = () => $("healthDlg").close();
+$("leakBtn").onclick = async () => {
+  const pws = [...new Set(session.data.entries.filter(x => x.pw).map(x => x.pw))];
+  if (!pws.length) return;
+  $("leakBtn").disabled = true; let done = 0, hits = 0;
+  try {
+    const found = new Map();
+    for (const pw of pws) { $("leakStatus").textContent = `Checking ${++done} of ${pws.length}…`; const n = await leakCount(pw); if (n) { found.set(pw, n); hits++; } }
+    let changed = false;
+    for (const x of session.data.entries) { const n = found.get(x.pw) || 0; if ((x.leaked || 0) !== n) { if (n) x.leaked = n; else delete x.leaked; changed = true; } }
+    if (changed) await persist();
+    $("leakStatus").textContent = hits ? `${hits} password${hits > 1 ? "s were" : " was"} found in leaks.` : "None of your passwords were found in leaks. 🎉";
+    renderHealth(); render();
+  } catch { $("leakStatus").textContent = "Couldn't reach the leak checker. Check your internet and try again."; }
+  finally { $("leakBtn").disabled = false; }
 };
 
 // ---------- import from Chrome / other password managers (CSV) ----------
@@ -940,7 +1023,7 @@ if (!window.crypto || !crypto.subtle) {
 } else lock();
 
 // Exposed for the automated tests only.
-window.__vaultTest = { deriveKey, encryptVault, decryptVault, generatePassword, mergeData, totpAt, csvToEntries, parseCSV };
+window.__vaultTest = { healthReport: () => healthReport(), sha1Hex, deriveKey, encryptVault, decryptVault, generatePassword, mergeData, totpAt, csvToEntries, parseCSV };
 </script>
 </body>
 </html>
