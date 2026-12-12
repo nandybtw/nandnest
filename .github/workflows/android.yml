@@ -25,18 +25,18 @@ jobs:
         run: mkdir -p android/app/src/main/assets && cp index.html app.css core.js app.js icon.svg android/app/src/main/assets/
       - name: Signing key
         env:
-          KS: ${{ secrets.KEYHIVE_KEYSTORE_B64 }}
+          KS: ${{ secrets.NANDNEST_KEYSTORE_B64 }}
         run: |
           if [ -n "$KS" ]; then
             echo "$KS" | base64 -d > "$RUNNER_TEMP/nandnest.jks"
-            echo "KEYHIVE_KEYSTORE=$RUNNER_TEMP/nandnest.jks" >> "$GITHUB_ENV"
+            echo "NANDNEST_KEYSTORE=$RUNNER_TEMP/nandnest.jks" >> "$GITHUB_ENV"
           else
             echo "::warning::No signing key secret yet: this build uses a temporary key, so it can't update a later install."
           fi
       - name: Build
         working-directory: android
         env:
-          KEYHIVE_KEYSTORE_PASSWORD: ${{ secrets.KEYHIVE_KEYSTORE_PASSWORD }}
+          NANDNEST_KEYSTORE_PASSWORD: ${{ secrets.NANDNEST_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk NandNest.apk
-          SIGNED=$([ -n "$KEYHIVE_KEYSTORE" ] && echo yes || echo no)
+          SIGNED=$([ -n "$NANDNEST_KEYSTORE" ] && echo yes || echo no)
           gh release delete android-latest -y --cleanup-tag || true
           gh release create android-latest NandNest.apk --title "NandNest for Android (build ${{ github.run_number }})" \
             --notes "On your Android phone, download NandNest.apk and open it to install. Signed with your own key: $SIGNED."

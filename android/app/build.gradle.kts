@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val ksFile = System.getenv("KEYHIVE_KEYSTORE")?.let { file(it) }
+val ksFile = System.getenv("NANDNEST_KEYSTORE")?.let { file(it) }
 
 android {
     namespace = "app.nandnest"
@@ -19,9 +19,9 @@ android {
         if (ksFile != null && ksFile.exists()) {
             create("release") {
                 storeFile = ksFile
-                storePassword = System.getenv("KEYHIVE_KEYSTORE_PASSWORD")
-                keyAlias = "keyhive"
-                keyPassword = System.getenv("KEYHIVE_KEYSTORE_PASSWORD")
+                storePassword = System.getenv("NANDNEST_KEYSTORE_PASSWORD")
+                keyAlias = "nandnest"
+                keyPassword = System.getenv("NANDNEST_KEYSTORE_PASSWORD")
             }
         }
     }

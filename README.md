@@ -19,7 +19,7 @@ The `android/` folder is the NandNest Android app. It shows the same vault scree
 - **Fingerprint unlock** through Android's own fingerprint screen. The key is protected by the phone's secure hardware.
 - No screenshots of the app, sensitive clipboard, and the key is kept in memory for 5 minutes only.
 
-GitHub Actions builds it on every change (`.github/workflows/android.yml`). Download `NandNest.apk` from the **android-latest** release. To install updates over the old version, the repo needs the secrets `KEYHIVE_KEYSTORE_B64` and `KEYHIVE_KEYSTORE_PASSWORD`.
+GitHub Actions builds it on every change (`.github/workflows/android.yml`). Download `NandNest.apk` from the **android-latest** release. To install updates over the old version, the repo needs the secrets `NANDNEST_KEYSTORE_B64` and `NANDNEST_KEYSTORE_PASSWORD`.
 
 After installing: open NandNest → More → **Turn on NandNest autofill**. In Chrome, also turn on Settings → Autofill services → "Autofill using another service".
 
