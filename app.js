@@ -972,3 +972,8 @@ async function androidStart() {
 
 // Exposed for the automated tests only.
 window.__vaultTest = { entryMatchesHost, baseDomain, applySave, healthReport: () => healthReport(), sha1Hex, deriveKey, encryptVault, decryptVault, generatePassword, mergeData, totpAt, csvToEntries, parseCSV };
+
+// Frosted-glass header once the list scrolls under it.
+(() => { const t = document.querySelector("#vaultView .top"); if (!t) return;
+  const f = () => t.classList.toggle("glassy", window.scrollY > 8);
+  window.addEventListener("scroll", f, { passive: true }); f(); })();

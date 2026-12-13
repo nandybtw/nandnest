@@ -27,7 +27,7 @@ function applyTheme() {
   const pref = themePref(), sysDark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
   const dark = pref === "dark" || (pref === "system" && sysDark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? "#2a0507" : "#800404";
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? "#000000" : "#800404";
   window.dispatchEvent(new Event("nandnest-theme"));
 }
 function setThemePref(p) { try { localStorage.setItem(THEME_KEY, p); } catch {} applyTheme(); }
