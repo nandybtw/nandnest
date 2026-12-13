@@ -2,10 +2,10 @@
 /*
  * NandNest core: shared by the web app, the Chrome extension (popup + background) and the Android app.
  * Security design (see README for the full version):
- *  - Key: PBKDF2-HMAC-SHA256, 600,000 iterations, random 16-byte salt, from the master password.
+ *  - Key: PBKDF2-HMAC-SHA256, 600,000 iterations, random 16-byte salt, from the vault password.
  *  - Cipher: AES-256-GCM with a fresh random 12-byte IV on every save. GCM also detects tampering
- *    and a wrong master password (decryption fails).
- *  - Only the encrypted blob is stored (localStorage). The master password and key never leave memory,
+ *    and a wrong vault password (decryption fails).
+ *  - Only the encrypted blob is stored (localStorage). The vault password and key never leave memory,
  *    and the key is marked non-extractable.
  *  - Network access is limited to api.github.com (optional sync) and api.pwnedpasswords.com (leak check,
  *    only when asked, sending just a 5-character SHA-1 prefix: k-anonymity).
@@ -20,6 +20,18 @@ const b64 = {
   to: (buf) => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); },
   from: (str) => Uint8Array.from(atob(str), c => c.charCodeAt(0)),
 };
+// ---------- light / dark (a display preference, not secret) ----------
+const THEME_KEY = "nandnest.theme";
+function themePref() { try { return localStorage.getItem(THEME_KEY) || "system"; } catch { return "system"; } }
+function applyTheme() {
+  const pref = themePref(), sysDark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = pref === "dark" || (pref === "system" && sysDark);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? "#2a0507" : "#800404";
+  window.dispatchEvent(new Event("nandnest-theme"));
+}
+function setThemePref(p) { try { localStorage.setItem(THEME_KEY, p); } catch {} applyTheme(); }
+if (typeof document !== "undefined") { applyTheme(); if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); }
 // In the extension the raw key bytes are handed to the background worker (chrome.storage.session,
 // memory only, cleared when the browser closes) so it can fill and save logins while unlocked.
 const IS_EXT = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id && chrome.storage);
@@ -43,8 +55,8 @@ async function deriveKey(password, salt, iterations) {
 // ---------- recovery key ----------
 // A random 160-bit code shown once to the user ("NEST-XXXX-..."). The vault key is also stored wrapped
 // (AES-GCM) under a key derived from this code, so the code alone can reopen the vault and set a new
-// master password. The code itself is kept inside the encrypted vault data so the wrap can be redone
-// whenever the master password changes. No server is involved.
+// vault password. The code itself is kept inside the encrypted vault data so the wrap can be redone
+// whenever the vault password changes. No server is involved.
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", RECOVERY_ITERATIONS = 200000;
 function newRecoverySecret() {
   const b = crypto.getRandomValues(new Uint8Array(20)); let bits = 0, val = 0, out = "";
@@ -66,7 +78,7 @@ async function unwrapRecovery(code, rk) {
   const kek = await recoveryKek(code, b64.from(rk.salt), rk.iter);
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.from(rk.iv) }, kek, b64.from(rk.ct)));
 }
-// After the master password changes, re-wrap the vault key for the existing recovery code.
+// After the vault password changes, re-wrap the vault key for the existing recovery code.
 async function rewrapRecovery(data, raw) {
   if (data.keyMeta?.secret) data.keyMeta = { ...data.keyMeta, rk: await wrapForRecovery(data.keyMeta.secret, raw), updated: new Date().toISOString() };
 }
@@ -194,7 +206,7 @@ function entryMatchesHost(x, host) {
 function siteNameFor(host) { const l = baseDomain(host).split(".")[0]; return l ? l[0].toUpperCase() + l.slice(1) : host; }
 
 // ---------- background-safe sync (no UI): merge with the synced copy and upload ----------
-// Returns "ok", "off", "rekey" (synced copy uses another master password; the app will ask), or throws.
+// Returns "ok", "off", "rekey" (synced copy uses another vault password; the app will ask), or throws.
 async function syncOnce(sess, saveLocalFn) {
   const s = sess.data.sync; if (!s || !s.token) return "off";
   if (!s.gistId) s.gistId = await gist.find(s.token);

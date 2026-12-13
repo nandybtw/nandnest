@@ -123,6 +123,11 @@ class MainActivity : FragmentActivity() {
             VaultSession.unlock(raw, salt, iter)
             if (intent.getBooleanExtra(EXTRA_AUTH, false)) main.post { finishAutofillAuth() }
         }
+        /** Screenshots stay blocked everywhere except the recovery-key screen, so people can save their key. */
+        @JavascriptInterface fun allowScreenshots(on: Boolean) = main.post {
+            if (on) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         @JavascriptInterface fun saveDone() {
             if (intent.getBooleanExtra(EXTRA_SAVE, false)) main.postDelayed({ finish() }, 1400)
         }

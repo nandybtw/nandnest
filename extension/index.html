@@ -23,9 +23,9 @@
   <div class="card narrow">
     <img class="logo" src="icon.svg" alt="">
     <h1>Create your vault</h1>
-    <p class="muted">Pick one master password. It unlocks everything else and is never stored anywhere. Next, you'll get a recovery key, just in case you ever forget it.</p>
+    <p class="muted">Pick one vault password. It unlocks everything else and is never stored anywhere. Next, you'll get a recovery key, just in case you ever forget it.</p>
     <form id="setupForm" autocomplete="off">
-      <label for="setupPw">Master password (at least 12 characters)</label>
+      <label for="setupPw">Vault password (at least 12 characters)</label>
       <input id="setupPw" type="password" autocomplete="new-password" required minlength="12">
       <div class="strength"><div id="setupStrength"></div></div>
       <label for="setupPw2">Type it again</label>
@@ -48,14 +48,15 @@
     <img class="logo" src="icon.svg" alt="">
     <h1>Unlock your vault</h1>
     <form id="unlockForm" autocomplete="off">
-      <label for="unlockPw">Master password</label>
+      <label for="unlockPw">Vault password</label>
       <input id="unlockPw" type="password" autocomplete="current-password" required>
       <div class="error" id="unlockErr"></div>
       <button class="primary" style="width:100%;margin-top:6px" type="submit" id="unlockBtn">Unlock</button>
     </form>
     <button type="button" id="bioUnlockBtn" class="hidden" style="width:100%;margin-top:10px">Unlock with fingerprint / face</button>
-    <button type="button" id="forgotBtn" class="linkish">Forgot your master password?</button>
+    <button type="button" id="forgotBtn" class="linkish">Forgot your vault password?</button>
     <div id="forgotBox" class="forgot hidden">
+      <button type="button" id="showHintBtn" class="hidden" style="width:100%;margin-bottom:8px">Show password hint</button>
       <div id="hintBox" class="hidden"><strong>Your hint</strong><p id="hintText"></p></div>
       <p class="muted" id="forgotText"></p>
       <button type="button" class="primary hidden" id="useRecoveryBtn" style="width:100%">Use my recovery key</button>
@@ -70,13 +71,13 @@
       <h1><img class="mini" src="icon.svg" alt="">NandNest</h1>
       <div class="row">
         <button class="small" id="genBtn" type="button">Generator</button>
-        <button class="small" id="menuBtn" type="button">More</button>
         <button class="small" id="syncBadge" type="button" title="Sync">Sync off</button>
-        <button class="small" id="lockBtn" type="button">Lock</button>
+        <button class="small" id="themeBtn" type="button">Theme</button>
+        <button class="small" id="menuBtn" type="button">Menu</button>
       </div>
     </div>
     <div class="row" style="margin-top:12px">
-      <input class="grow" id="search" type="search" placeholder="Search sites, usernames, folders, notes" autocomplete="off">
+      <input class="grow" id="search" type="search" placeholder="Search your logins" autocomplete="off">
       <button class="primary" id="addBtn" type="button">+ Add</button>
     </div>
     <div class="chips" id="chips"></div>
@@ -153,61 +154,86 @@
 <!-- More menu -->
 <dialog id="menuDlg">
   <div class="card">
-    <h2>More</h2>
-    <button type="button" id="openTabBtn" style="width:100%;margin-bottom:8px">Open NandNest in a full tab</button>
-    <button type="button" class="primary" id="healthBtn" style="width:100%;margin-bottom:12px">Password health check</button>
-    <p class="muted">Your vault is saved in this browser, and on your other devices if sync is on. Download a backup file now and then too. It is encrypted with your master password.</p>
-    <div class="row wrapflex">
-      <button type="button" id="exportBtn">Download backup</button>
-      <button type="button" id="importBtn">Restore backup</button>
-      <button type="button" id="csvBtn">Import from Chrome or another app</button>
-      <button type="button" id="changePwBtn">Change master password</button>
+    <div class="mhead">
+      <button type="button" class="iconbtn hidden" id="menuBack" aria-label="Back" title="Back"></button>
+      <h2 id="menuTitle">Menu</h2>
+      <button type="button" class="iconbtn" id="menuClose" aria-label="Close" title="Close"></button>
     </div>
-    <div id="afSection" class="hidden">
-    <h2 style="margin-top:20px">Autofill in apps</h2>
-    <p class="muted" id="afInfo"></p>
-    <button type="button" id="afBtn" class="primary">Turn on NandNest autofill</button>
+    <div id="menuHome" class="mlist">
+      <button type="button" class="mrow" id="openTabBtn" data-icon="tab"><b>Open NandNest in a full tab</b></button>
+      <button type="button" class="mrow" id="healthBtn" data-icon="health"><b>Password health check</b><small>Find weak, reused or leaked passwords</small></button>
+      <button type="button" class="mrow" data-panel="syncPanel" data-icon="sync"><b>Sync between devices</b><small id="syncRowSub">Use the same vault on phone and computer</small></button>
+      <button type="button" class="mrow" data-panel="afSection" data-icon="apps"><b>Autofill in apps</b><small>Fill logins in other apps</small></button>
+      <button type="button" class="mrow" data-panel="bioSection" data-icon="finger"><b>Fingerprint unlock</b><small id="bioRowSub">Unlock without typing</small></button>
+      <button type="button" class="mrow" data-panel="rkSection" data-icon="life"><b>Recovery key &amp; hint</b><small id="rkRowSub">In case you forget your vault password</small></button>
+      <button type="button" class="mrow" data-panel="backupPanel" data-icon="backup"><b>Backup &amp; import</b><small>Save a copy, or bring logins from Chrome</small></button>
+      <button type="button" class="mrow" data-panel="themePanel" data-icon="theme"><b>Appearance</b><small id="themeRowSub">Light or dark</small></button>
+      <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Security</b><small>Change vault password, erase vault</small></button>
+      <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b><small>NandNest also locks itself after 5 minutes</small></button>
     </div>
-    <div id="rkSection">
-    <h2 style="margin-top:20px">Recovery key &amp; hint</h2>
-    <p class="muted" id="rkInfo"></p>
-    <div class="row wrapflex">
-      <button type="button" id="rkBtn">Set up recovery key</button>
-      <button type="button" id="hintBtn">Change hint</button>
+    <div id="syncPanel" class="mpanel hidden" data-title="Sync between devices">
+      <p class="muted" id="syncInfo"></p>
+      <div class="row wrapflex">
+        <button type="button" class="primary" id="syncSetupBtn">Set up sync</button>
+        <button type="button" id="syncNowBtn">Sync now</button>
+        <button type="button" class="danger" id="syncOffBtn">Turn off sync on this device</button>
+      </div>
     </div>
+    <div id="afSection" class="mpanel hidden" data-title="Autofill in apps">
+      <p class="muted" id="afInfo"></p>
+      <button type="button" id="afBtn" class="primary" style="width:100%">Turn on NandNest autofill</button>
     </div>
-    <div id="bioSection">
-    <h2 style="margin-top:20px">Fingerprint / face unlock</h2>
-    <p class="muted" id="bioInfo"></p>
-    <div class="row wrapflex">
-      <button type="button" id="bioSetupBtn">Turn on for this device</button>
-      <button type="button" class="danger hidden" id="bioOffBtn">Turn off on this device</button>
+    <div id="bioSection" class="mpanel hidden" data-title="Fingerprint unlock">
+      <h2>Fingerprint / face unlock</h2>
+      <p class="muted" id="bioInfo"></p>
+      <div class="row wrapflex">
+        <button type="button" class="primary" id="bioSetupBtn">Turn on for this device</button>
+        <button type="button" class="danger hidden" id="bioOffBtn">Turn off on this device</button>
+      </div>
     </div>
+    <div id="rkSection" class="mpanel hidden" data-title="Recovery key &amp; hint">
+      <p class="muted" id="rkInfo"></p>
+      <div class="row wrapflex">
+        <button type="button" class="primary" id="rkBtn">Set up recovery key</button>
+        <button type="button" id="hintBtn">Change hint</button>
+      </div>
     </div>
-    <h2 style="margin-top:20px">Sync between devices</h2>
-    <p class="muted" id="syncInfo"></p>
-    <div class="row wrapflex">
-      <button type="button" id="syncSetupBtn">Set up sync</button>
-      <button type="button" id="syncNowBtn">Sync now</button>
-      <button type="button" class="danger" id="syncOffBtn">Turn off sync on this device</button>
+    <div id="backupPanel" class="mpanel hidden" data-title="Backup &amp; import">
+      <p class="muted">Your vault is saved on this device, and on your other devices if sync is on. Download a backup file now and then too. It's encrypted with your vault password.</p>
+      <div class="row wrapflex">
+        <button type="button" class="primary" id="exportBtn">Download backup</button>
+        <button type="button" id="importBtn">Restore backup</button>
+        <button type="button" id="csvBtn">Import from Chrome or another app</button>
+      </div>
     </div>
-    <div class="row between" style="margin-top:16px">
-      <button type="button" class="danger" id="wipeBtn">Erase vault from this device</button>
-      <button type="button" id="menuClose">Close</button>
+    <div id="themePanel" class="mpanel hidden" data-title="Appearance">
+      <p class="muted">Choose how NandNest looks. You can also flip it anytime with the sun/moon button at the top.</p>
+      <div class="seg" id="themeSeg">
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+        <button type="button" data-theme-choice="system">Match phone</button>
+      </div>
+    </div>
+    <div id="secPanel" class="mpanel hidden" data-title="Security">
+      <div class="row wrapflex">
+        <button type="button" id="changePwBtn">Change vault password</button>
+        <button type="button" class="danger" id="wipeBtn">Erase vault from this device</button>
+      </div>
     </div>
   </div>
 </dialog>
 
-<!-- Change master password -->
+<!-- Change vault password -->
 <dialog id="kitDlg">
   <div class="card">
     <h2>Your recovery key</h2>
-    <p class="muted">If you ever forget your master password, this key lets you back in and set a new one. It's shown only now. Save it somewhere safe and offline: print it, write it down, or keep the file somewhere private.</p>
+    <p class="muted">If you ever forget your vault password, this key lets you back in and set a new one. It's shown only now. Save it somewhere safe and offline: print it, write it down, or keep the file somewhere private.</p>
     <div class="kit" id="kitCode"></div>
     <div class="row wrapflex" style="margin-top:10px">
       <button type="button" id="kitCopy">Copy</button>
       <button type="button" id="kitSave">Download as a file</button>
     </div>
+    <p class="muted small-note" id="kitShot">You can also take a screenshot of this screen.</p>
     <p class="muted small-note">Anyone with this key and your device or sync can open your vault, so treat it like a spare house key.</p>
     <label class="check"><input type="checkbox" id="kitOk"> I've saved my recovery key</label>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="primary" id="kitDone" disabled>Done</button></div>
@@ -219,7 +245,7 @@
     <h2>Reset with your recovery key</h2>
     <label for="recCode">Recovery key</label>
     <input id="recCode" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NEST-XXXX-XXXX-...">
-    <label for="recNew">New master password (at least 12 characters)</label>
+    <label for="recNew">New vault password (at least 12 characters)</label>
     <input id="recNew" type="password" required minlength="12" autocomplete="new-password">
     <div class="strength"><div id="recStrength"></div></div>
     <label for="recNew2">Type it again</label>
@@ -243,7 +269,7 @@
       <input id="rkHint" type="text" maxlength="120" autocomplete="off" placeholder="A clue only you would understand">
       <p class="muted small-note">Anyone holding your device can read the hint. Never put the password itself here.</p>
     </div>
-    <label for="rkPw">Your master password</label>
+    <label for="rkPw">Your vault password</label>
     <input id="rkPw" type="password" required autocomplete="current-password">
     <div class="error" id="rkErr"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px">
@@ -255,10 +281,10 @@
 
 <dialog id="pwDlg">
   <form id="pwForm" class="card" method="dialog" autocomplete="off">
-    <h2>Change master password</h2>
-    <label for="pwOld">Current master password</label>
+    <h2>Change vault password</h2>
+    <label for="pwOld">Current vault password</label>
     <input id="pwOld" type="password" required>
-    <label for="pwNew">New master password (at least 12 characters)</label>
+    <label for="pwNew">New vault password (at least 12 characters)</label>
     <input id="pwNew" type="password" required minlength="12">
     <div class="strength"><div id="pwStrength"></div></div>
     <label for="pwNew2">Type it again</label>
@@ -275,7 +301,7 @@
 <dialog id="syncDlg">
   <form id="syncForm" class="card" method="dialog" autocomplete="off">
     <h2>Set up sync</h2>
-    <p class="muted">Sync keeps an encrypted copy of your vault in a private spot in your GitHub account (a "secret gist"). It is locked with your master password, so GitHub can't read it.</p>
+    <p class="muted">Sync keeps an encrypted copy of your vault in a private spot in your GitHub account (a "secret gist"). It is locked with your vault password, so GitHub can't read it.</p>
     <ol class="muted" style="padding-left:20px">
       <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li>
       <li>Set Expiration to "No expiration" or a year. Only the "gist" box should be ticked.</li>
@@ -306,12 +332,12 @@
   </form>
 </dialog>
 
-<!-- Remote vault has a different master password -->
+<!-- Remote vault has a different vault password -->
 <dialog id="rekeyDlg">
   <form id="rekeyForm" class="card" method="dialog" autocomplete="off">
-    <h2>Master password changed</h2>
-    <p class="muted">Your synced vault was changed to a new master password on another device. Type the new master password to keep syncing. This device will use it from now on.</p>
-    <label for="rekeyPw">New master password</label>
+    <h2>Vault password changed</h2>
+    <p class="muted">Your synced vault was changed to a new vault password on another device. Type the new vault password to keep syncing. This device will use it from now on.</p>
+    <label for="rekeyPw">New vault password</label>
     <input id="rekeyPw" type="password" required>
     <div class="error" id="rekeyErr"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px">
@@ -325,8 +351,8 @@
 <dialog id="bioDlg">
   <form id="bioForm" class="card" method="dialog" autocomplete="off">
     <h2>Fingerprint / face unlock</h2>
-    <p class="muted">Type your master password once. Then your phone or computer asks for your fingerprint, face or screen lock. After that you can unlock with just that on this device. You'll still need your master password if this device changes, so keep remembering it.</p>
-    <label for="bioPw">Master password</label>
+    <p class="muted">Type your vault password once. Then your phone or computer asks for your fingerprint, face or screen lock. After that you can unlock with just that on this device. You'll still need your vault password if this device changes, so keep remembering it.</p>
+    <label for="bioPw">Vault password</label>
     <input id="bioPw" type="password" required>
     <div class="error" id="bioErr"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px">

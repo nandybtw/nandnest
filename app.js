@@ -101,7 +101,7 @@ $("unlockForm").addEventListener("submit", async (e) => {
     $("unlockPw").value = ""; $("unlockErr").textContent = "";
     openVault();
   } catch {
-    session = null; $("unlockErr").textContent = "That master password didn't work."; $("unlockPw").select();
+    session = null; $("unlockErr").textContent = "That vault password didn't work."; $("unlockPw").select();
   } finally { $("unlockBtn").disabled = false; }
 });
 async function openVault() {
@@ -116,7 +116,7 @@ async function openVault() {
   syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
   syncNow();
 }
-$("lockBtn").onclick = lock;
+$("lockBtn").onclick = () => lock();
 
 // ---------- icons (static SVG, no user data) ----------
 const ICON = {
@@ -130,6 +130,18 @@ const ICON = {
   wand: '<svg viewBox="0 0 24 24"><path d="M4 20 16 8M14 4v3M18.5 5.5l-2 2M20 10h-3M9 3l.8 1.7L11.5 5.5 9.8 6.3 9 8l-.8-1.7L6.5 5.5l1.7-.8z"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
+  tab: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg>',
+  health: '<svg viewBox="0 0 24 24"><path d="M12 21s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.4-8 11-8 11z"/><path d="M7 12h3l1.5-3 2 6 1.5-3h2"/></svg>',
+  sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg>',
+  apps: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
+  finger: '<svg viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-1.5 4.6M8.5 7.5A4.5 4.5 0 0 1 16.5 10v3a12 12 0 0 1-.8 4.3M7.5 11v2a6 6 0 0 1-1.2 3.6M5 7.5a8 8 0 0 1 14 2.5v2"/></svg>',
+  life: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/></svg>',
+  backup: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>',
+  theme: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
+  moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
 function iconButton(el, icon, label, shortLabel) { el.innerHTML = ICON[icon] + '<span class="lbl"></span>'; el.querySelector(".lbl").textContent = shortLabel || label; el.title = label; el.setAttribute("aria-label", label); }
 
@@ -138,14 +150,16 @@ function iconButton(el, icon, label, shortLabel) { el.innerHTML = ICON[icon] + '
 let kitSecret = null, nudgeHidden = false;
 function showKit(secret) {
   kitSecret = secret; $("kitCode").textContent = formatRecovery(secret); $("kitOk").checked = false; $("kitDone").disabled = true;
+  if (IS_ANDROID && NandNestAndroid.allowScreenshots) NandNestAndroid.allowScreenshots(true);
   $("kitDlg").showModal();
 }
+$("kitDlg").addEventListener("close", () => { if (IS_ANDROID && NandNestAndroid.allowScreenshots) NandNestAndroid.allowScreenshots(false); });
 $("kitOk").onchange = () => { $("kitDone").disabled = !$("kitOk").checked; };
 $("kitDone").onclick = () => { kitSecret = null; $("kitCode").textContent = ""; $("kitDlg").close(); render(); rkRefresh(); };
 $("kitDlg").addEventListener("cancel", (e) => { if (!$("kitOk").checked) e.preventDefault(); });
 $("kitCopy").onclick = () => copy(formatRecovery(kitSecret), "Recovery key copied", true);
 $("kitSave").onclick = () => {
-  const text = "NandNest recovery key\n\n" + formatRecovery(kitSecret) + "\n\nIf you forget your master password, open NandNest, tap \"Forgot your master password?\" and enter this key.\nKeep it private: with this key and your device or sync, someone could open your vault.\nCreated " + new Date().toLocaleDateString() + "\n";
+  const text = "NandNest recovery key\n\n" + formatRecovery(kitSecret) + "\n\nIf you forget your vault password, open NandNest, tap \"Forgot your vault password?\" and enter this key.\nKeep it private: with this key and your device or sync, someone could open your vault.\nCreated " + new Date().toLocaleDateString() + "\n";
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = "NandNest-recovery-key.txt"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
@@ -154,8 +168,9 @@ function rkRefresh() {
   const km = session.data.keyMeta || {};
   $("rkInfo").textContent = km.rk
     ? "Your recovery key is set up" + (km.hint ? " and you have a hint." : ". You haven't added a hint.")
-    : "No recovery key yet. Set one up so you can get back in if you ever forget your master password.";
+    : "No recovery key yet. Set one up so you can get back in if you ever forget your vault password.";
   $("rkBtn").textContent = km.rk ? "Make a new recovery key" : "Set up recovery key";
+  $("rkRowSub").textContent = km.rk ? (km.hint ? "Recovery key and hint are set up" : "Recovery key is set up") : "Not set up yet: tap to set up";
   $("hintBtn").textContent = km.hint ? "Change hint" : "Add a hint";
 }
 function openRk(mode) {
@@ -164,8 +179,8 @@ function openRk(mode) {
   $("rkForm").reset(); $("rkErr").textContent = ""; $("rkForm").dataset.mode = mode;
   $("rkHint").value = km.hint || "";
   $("rkTitle").textContent = mode === "hint" ? "Password hint" : (km.rk ? "Make a new recovery key" : "Set up a recovery key");
-  $("rkText").textContent = mode === "hint" ? "A short clue shown on the unlock screen when you tap \"Forgot your master password?\"."
-    : (km.rk ? "Your old recovery key will stop working. Type your master password to get a new one." : "Type your master password and NandNest will give you a recovery key to save.");
+  $("rkText").textContent = mode === "hint" ? "A short clue shown on the unlock screen when you tap \"Forgot your vault password?\"."
+    : (km.rk ? "Your old recovery key will stop working. Type your vault password to get a new one." : "Type your vault password and NandNest will give you a recovery key to save.");
   $("rkHintWrap").classList.toggle("hidden", mode !== "hint");
   $("rkGo").textContent = mode === "hint" ? "Save hint" : "Show my recovery key";
   $("rkDlg").showModal();
@@ -177,7 +192,7 @@ $("rkForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("rkErr").textContent = "Checking…";
   const pw = $("rkPw").value, blob = loadBlob();
   let raw; try { raw = await deriveRaw(pw, b64.from(blob.salt), blob.iter); await decryptWithKey(await keyFromRaw(raw), blob); }
-  catch { return $("rkErr").textContent = "That master password didn't work."; }
+  catch { return $("rkErr").textContent = "That vault password didn't work."; }
   const km = { ...(session.data.keyMeta || {}) };
   if ($("rkForm").dataset.mode === "hint") {
     const hint = $("rkHint").value.trim();
@@ -194,11 +209,13 @@ $("rkForm").addEventListener("submit", async (e) => {
 $("forgotBtn").onclick = () => {
   const blob = loadBlob() || {}, box = $("forgotBox"), open = box.classList.toggle("hidden") === false;
   if (!open) return;
-  $("hintBox").classList.toggle("hidden", !blob.hint); $("hintText").textContent = blob.hint || "";
+  $("hintBox").classList.add("hidden"); $("hintText").textContent = blob.hint || "";
+  $("showHintBtn").classList.toggle("hidden", !blob.hint);
   $("useRecoveryBtn").classList.toggle("hidden", !blob.rk);
   $("forgotText").textContent = blob.rk ? "Still stuck? Use the recovery key you saved when you set up NandNest."
-    : (blob.hint ? "This vault has no recovery key, so the hint is the only clue. " : "This vault has no hint or recovery key. ") + "If it was synced, or you have a backup file, you'll still need this master password to open it. That's what keeps it private.";
+    : (blob.hint ? "This vault has no recovery key, so the hint is the only clue. " : "This vault has no hint or recovery key. ") + "If it was synced, or you have a backup file, you'll still need this vault password to open it. That's what keeps it private.";
 };
+$("showHintBtn").onclick = () => { $("showHintBtn").classList.add("hidden"); $("hintBox").classList.remove("hidden"); $("hintBox").classList.add("revealed"); };
 $("useRecoveryBtn").onclick = () => { $("recoverForm").reset(); $("recErr").textContent = ""; paintStrength($("recStrength"), ""); $("recoverDlg").showModal(); };
 $("recCancel").onclick = () => $("recoverDlg").close();
 $("recNew").addEventListener("input", e => paintStrength($("recStrength"), e.target.value));
@@ -224,9 +241,42 @@ $("recoverForm").addEventListener("submit", async (e) => {
     const nb = await saveLocal();
     if (data.sync?.gistId) { try { await gist.write(data.sync.token, data.sync.gistId, nb); } catch {} }
     $("recoverDlg").close(); $("forgotBox").classList.add("hidden");
-    await openVault(); toast("Welcome back! Your new master password is set.");
+    await openVault(); toast("Welcome back! Your new vault password is set.");
   } finally { $("recGo").disabled = false; }
 });
+
+
+// ---------- menu: short list, each item opens its own page ----------
+function buildMenu() {
+  $("menuBack").innerHTML = ICON.back; $("menuClose").innerHTML = ICON.close;
+  document.querySelectorAll(".mrow").forEach(r => {
+    const t = document.createElement("span"); t.className = "mtxt"; while (r.firstChild) t.appendChild(r.firstChild);
+    const ic = document.createElement("span"); ic.className = "mic"; ic.innerHTML = ICON[r.dataset.icon] || "";
+    r.append(ic, t);
+    if (r.dataset.panel) { const ch = document.createElement("span"); ch.className = "chev"; ch.textContent = "›"; r.appendChild(ch); r.onclick = () => menuShow(r.dataset.panel); }
+  });
+}
+function menuShow(panel) {
+  document.querySelectorAll(".mpanel").forEach(p => p.classList.toggle("hidden", p.id !== panel));
+  $("menuHome").classList.toggle("hidden", !!panel);
+  $("menuBack").classList.toggle("hidden", !panel);
+  $("menuTitle").textContent = panel ? $(panel).dataset.title : "Menu";
+  if (panel === "rkSection") rkRefresh();
+  if (panel === "themePanel") paintThemeSeg();
+}
+function openMenu(panel) { rkRefresh(); paintThemeSeg(); menuShow(panel || null); if (!$("menuDlg").open) $("menuDlg").showModal(); }
+$("menuBack").onclick = () => menuShow(null);
+// ---------- light / dark ----------
+function paintThemeBtn() { const dark = document.documentElement.dataset.theme === "dark"; iconButton($("themeBtn"), dark ? "theme" : "moon", dark ? "Switch to light mode" : "Switch to dark mode"); }
+function paintThemeSeg() {
+  const pref = themePref();
+  document.querySelectorAll("#themeSeg button").forEach(b => b.classList.toggle("on", b.dataset.themeChoice === pref));
+  $("themeRowSub").textContent = { light: "Light", dark: "Dark", system: "Matches your phone" }[pref];
+}
+function setTheme(pref) { setThemePref(pref); paintThemeBtn(); paintThemeSeg(); }
+$("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+document.querySelectorAll("#themeSeg button").forEach(b => b.onclick = () => setTheme(b.dataset.themeChoice));
+window.addEventListener("nandnest-theme", () => { paintThemeBtn(); });
 
 // ---------- list ----------
 let filter = "all"; // "all", "fav", or a folder name
@@ -255,7 +305,7 @@ function render() {
   const list = $("list"); list.innerHTML = "";
   if (!session.data.keyMeta?.rk && !nudgeHidden && !IS_EXT) {
     const n = document.createElement("div"); n.className = "nudge";
-    n.innerHTML = '<p><strong>Never get locked out.</strong> Set up a recovery key in case you forget your master password.</p><button type="button" class="primary">Set up</button><button type="button">Later</button>';
+    n.innerHTML = '<p><strong>Never get locked out.</strong> Set up a recovery key in case you forget your vault password.</p><button type="button" class="primary">Set up</button><button type="button">Later</button>';
     const [go, later] = n.querySelectorAll("button"); go.onclick = () => openRk("key"); later.onclick = () => { nudgeHidden = true; render(); };
     list.appendChild(n);
   }
@@ -277,23 +327,25 @@ function render() {
     const star = document.createElement("button"); star.type = "button"; star.className = "star" + (x.fav ? " on" : "");
     star.textContent = x.fav ? "★" : "☆"; star.title = x.fav ? "Remove from favourites" : "Add to favourites"; star.setAttribute("aria-label", star.title);
     star.onclick = async () => { x.fav = !x.fav; x.updated = new Date().toISOString(); await persist(); render(); };
-    head.append(av, info, star);
+    const hbtn = (label, icon, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "small act icon"; iconButton(b, icon, label); b.onclick = fn; return b; };
+    const headBtns = [];
+    if (x.pw) { const sb = hbtn("Show password", "eye", () => {
+      const showing = user.dataset.pw === "1";
+      user.textContent = showing ? (x.user || "(no username)") : (x.user ? x.user + "  ·  " : "") + x.pw;
+      user.dataset.pw = showing ? "0" : "1"; iconButton(sb, showing ? "eye" : "eyeOff", showing ? "Show password" : "Hide password");
+    }); headBtns.push(sb); }
+    headBtns.push(hbtn("Edit", "edit", () => openEditor(x.id)));
+    head.append(av, info, ...headBtns, star);
     el.appendChild(head);
     let otpEl = null;
     if (x.totp) { otpEl = document.createElement("div"); otpEl.className = "otp"; otpEl.dataset.id = x.id; el.appendChild(otpEl); }
     const act = document.createElement("div"); act.className = "actions";
     const btn = (label, icon, fn, cls = "", short) => { const b = document.createElement("button"); b.type = "button"; b.className = "small act " + cls; iconButton(b, icon, label, short); b.onclick = fn; act.appendChild(b); return b; };
     if (here(x) && x.pw) btn("Fill on this site", "fill", () => extFill(x), "primary", "Fill");
-    if (x.user) btn("Copy username", "user", () => copy(x.user, "Username copied"), "", "Username");
-    if (x.pw) btn("Copy password", "key", () => copy(x.pw, "Password copied, clears in 30s", true), here(x) ? "" : "primary", "Password");
-    if (x.totp) btn("Copy 2FA code", "code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true), "", "2FA");
-    const sp = document.createElement("span"); sp.className = "grow"; act.appendChild(sp);
-    if (x.pw) { const sb = btn("Show", "eye", () => {
-      const showing = user.dataset.pw === "1";
-      user.textContent = showing ? (x.user || "(no username)") : (x.user ? x.user + "  ·  " : "") + x.pw;
-      user.dataset.pw = showing ? "0" : "1"; iconButton(sb, showing ? "eye" : "eyeOff", showing ? "Show" : "Hide");
-    }, "icon"); }
-    btn("Edit", "edit", () => openEditor(x.id), "icon");
+    if (x.user) btn("Copy username", "user", () => copy(x.user, "Username copied"));
+    if (x.pw) btn("Copy password", "key", () => copy(x.pw, "Password copied, clears in 30s", true), here(x) ? "" : "primary");
+    if (x.totp) btn("Copy 2FA code", "code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true), "", "Copy 2FA");
+
     el.appendChild(act); list.appendChild(el);
   }
   tickOtp();
@@ -418,7 +470,7 @@ $("genClose").onclick = () => $("genDlg").close();
 $("genBtn").onclick = () => openGenerator(false);
 
 // ---------- backup / settings ----------
-$("menuBtn").onclick = () => { rkRefresh(); $("menuDlg").showModal(); };
+$("menuBtn").onclick = () => openMenu();
 $("menuClose").onclick = () => $("menuDlg").close();
 $("exportBtn").onclick = () => {
   if (IS_ANDROID) { NandNestAndroid.saveBackup(JSON.stringify(store.get())); return; }
@@ -437,9 +489,9 @@ $("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
   let blob; try { blob = JSON.parse(await file.text()); } catch { return toast("That file isn't a vault backup"); }
   if (!blob || blob.app !== "myvault" || !blob.ct) return toast("That file isn't a vault backup");
-  if (loadBlob() && !(await confirmBox("Replace this vault?", "Restoring replaces the vault on this device with the backup. You'll unlock it with the master password the backup was made with.", "Replace"))) return;
+  if (loadBlob() && !(await confirmBox("Replace this vault?", "Restoring replaces the vault on this device with the backup. You'll unlock it with the vault password the backup was made with.", "Replace"))) return;
   await store.set(blob);
-  lock(); toast("Backup restored. Unlock with its master password.");
+  lock(); toast("Backup restored. Unlock with its vault password.");
 });
 $("changePwBtn").onclick = () => { $("menuDlg").close(); $("pwForm").reset(); $("pwErr").textContent = ""; paintStrength($("pwStrength"), ""); $("pwDlg").showModal(); };
 $("pwCancel").onclick = () => $("pwDlg").close();
@@ -450,7 +502,7 @@ $("pwForm").addEventListener("submit", async (e) => {
   if (n.length < 12) return $("pwErr").textContent = "Use at least 12 characters.";
   if (n !== $("pwNew2").value) return $("pwErr").textContent = "The new passwords don't match.";
   $("pwErr").textContent = "Checking…";
-  try { await decryptVault($("pwOld").value, loadBlob()); } catch { return $("pwErr").textContent = "Current master password is wrong."; }
+  try { await decryptVault($("pwOld").value, loadBlob()); } catch { return $("pwErr").textContent = "Current vault password is wrong."; }
   await syncNow(); // pick up changes from other devices before switching keys
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const raw = await deriveRaw(n, salt, KDF_ITERATIONS);
@@ -459,7 +511,7 @@ $("pwForm").addEventListener("submit", async (e) => {
   if (IS_EXT) extPublish();
   if (IS_ANDROID) androidPublish();
   const blob = await saveLocal();
-  if (session.data.sync?.gistId) { try { await gist.write(session.data.sync.token, session.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload the new master password. Try Sync now."); } } $("pwDlg").close(); toast("Master password changed. Download a fresh backup.");
+  if (session.data.sync?.gistId) { try { await gist.write(session.data.sync.token, session.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload the new vault password. Try Sync now."); } } $("pwDlg").close(); toast("Vault password changed. Download a fresh backup.");
 });
 $("wipeBtn").onclick = async () => {
   if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. A synced copy on GitHub is not touched.", "Erase"))) return;
@@ -475,7 +527,7 @@ function bioUsable() {
   if (IS_ANDROID) { const b = loadBlob(); return !!b && NandNestAndroid.bioEnrolled(b.salt); }
   const bio = bioLoad(), blob = loadBlob();
   if (!bio || !blob) return false;
-  if (bio.vaultSalt !== blob.salt || bio.iter !== blob.iter) { localStorage.removeItem(BIO_KEY); return false; } // master password changed
+  if (bio.vaultSalt !== blob.salt || bio.iter !== blob.iter) { localStorage.removeItem(BIO_KEY); return false; } // vault password changed
   return true;
 }
 async function prfKey(prfOut) {
@@ -496,12 +548,12 @@ function bioRefreshMenu() {
   if (IS_ANDROID) {
     const avail = NandNestAndroid.bioAvailable();
     $("bioInfo").textContent = !avail ? "This phone has no fingerprint or face unlock set up in Android settings." :
-      on ? "On. Unlock with your fingerprint." : "Unlock with your fingerprint instead of typing your master password.";
+      on ? "On. Unlock with your fingerprint." : "Unlock with your fingerprint instead of typing your vault password.";
     $("bioSetupBtn").classList.toggle("hidden", on || !avail); $("bioOffBtn").classList.toggle("hidden", !on);
     return;
   }
   $("bioInfo").textContent = !window.PublicKeyCredential ? "This browser doesn't support fingerprint/face unlock." :
-    on ? "On. You can unlock this device with your fingerprint, face or screen lock." : "Unlock with your fingerprint, face or screen lock instead of typing your master password on this device.";
+    on ? "On. You can unlock this device with your fingerprint, face or screen lock." : "Unlock with your fingerprint, face or screen lock instead of typing your vault password on this device.";
   $("bioSetupBtn").classList.toggle("hidden", on || !window.PublicKeyCredential);
   $("bioOffBtn").classList.toggle("hidden", !on);
 }
@@ -515,7 +567,7 @@ $("bioForm").addEventListener("submit", async (e) => {
   const pw = $("bioPw").value, blob = loadBlob();
   $("bioErr").textContent = "Checking…"; $("bioGo").disabled = true;
   try {
-    let check; try { check = await decryptVault(pw, blob); } catch { $("bioErr").textContent = "That master password is wrong."; return; }
+    let check; try { check = await decryptVault(pw, blob); } catch { $("bioErr").textContent = "That vault password is wrong."; return; }
     if (IS_ANDROID) { $("bioErr").textContent = "Touch the fingerprint sensor…"; NandNestAndroid.bioEnroll(b64.to(RAW.get(check.key)), blob.salt); return; }
     $("bioErr").textContent = "Follow your device's prompt…";
     const prfSalt = crypto.getRandomValues(new Uint8Array(32));
@@ -557,7 +609,7 @@ $("bioUnlockBtn").onclick = async () => {
     $("unlockErr").textContent = ""; openVault();
   } catch (err) {
     session = null;
-    $("unlockErr").textContent = err.name === "NotAllowedError" ? "Cancelled. Use your master password, or try again." : "Fingerprint/face unlock didn't work. Use your master password.";
+    $("unlockErr").textContent = err.name === "NotAllowedError" ? "Cancelled. Use your vault password, or try again." : "Fingerprint/face unlock didn't work. Use your vault password.";
   }
 };
 
@@ -689,7 +741,7 @@ let syncTimer = null, syncInterval = null, syncing = null, syncAgain = false, re
 function setSyncBadge(state, detail) {
   const b = $("syncBadge");
   const t = { off: "Sync off", idle: "Sync on", busy: "Syncing…", ok: "Synced", error: "Sync problem", offline: "Offline" }[state];
-  b.textContent = t; b.dataset.state = state;
+  b.textContent = t; b.dataset.state = state; if ($("syncRowSub")) $("syncRowSub").textContent = state === "off" ? "Off. Use the same vault on phone and computer" : t;
   b.style.color = state === "error" ? "var(--danger)" : state === "ok" ? "var(--ok)" : "";
   const when = state === "ok" ? ` Last synced at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "";
   $("syncInfo").textContent = state === "off"
@@ -714,7 +766,7 @@ async function syncNow() {
         s.gistId = s.gistId ? (await gist.write(s.token, s.gistId, blob), s.gistId) : await gist.create(s.token, blob);
         await saveLocal();
       } else if (!sameKdf(remote, me)) {
-        setSyncBadge("error", "Your synced vault uses a different master password.");
+        setSyncBadge("error", "Your synced vault uses a different vault password.");
         if (!rekeyAsked) { rekeyAsked = true; pendingRemote = remote; $("rekeyForm").reset(); $("rekeyErr").textContent = ""; if ($("menuDlg").open) $("menuDlg").close(); $("rekeyDlg").showModal(); }
         return;
       } else {
@@ -754,9 +806,9 @@ $("rekeyForm").addEventListener("submit", async (e) => {
   const { merged, remoteChanged } = mergeData(me.data, r.data);
   me.data = merged; const blob = await saveLocal(); render();
   try { if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload. It will try again."); }
-  $("rekeyDlg").close(); rekeyAsked = false; toast("Using the new master password");
+  $("rekeyDlg").close(); rekeyAsked = false; toast("Using the new vault password");
 });
-$("syncBadge").onclick = () => { rkRefresh(); $("menuDlg").showModal(); };
+$("syncBadge").onclick = () => openMenu("syncPanel");
 $("syncNowBtn").onclick = async () => { await syncNow(); if ($("syncBadge").dataset.state === "ok") toast("Synced"); };
 $("syncSetupBtn").onclick = () => { $("menuDlg").close(); $("syncForm").reset(); $("syncErr").textContent = ""; $("syncDlg").showModal(); };
 $("syncCancel").onclick = () => $("syncDlg").close();
@@ -789,7 +841,7 @@ $("joinForm").addEventListener("submit", async (e) => {
     if (!blob || blob.app !== "myvault") { $("joinErr").textContent = "No synced vault found for this code. Turn on sync on your other device first."; return; }
     await store.set(blob);
     $("joinDlg").close(); lock(); pendingJoinToken = { token, gistId };
-    toast("Found it. Unlock with your master password.");
+    toast("Found it. Unlock with your vault password.");
   } catch (err) {
     $("joinErr").textContent = err.message === "auth" ? "GitHub didn't accept that code." :
       err.message === "offline" ? "Couldn't reach GitHub. Check your internet connection." : "Something went wrong (" + err.message + ").";
@@ -830,7 +882,7 @@ async function extFill(x) {
 }
 async function extStart() {
   document.body.classList.toggle("popup", IN_POPUP);
-  $("bioSection").classList.add("hidden"); // passkeys for extensions: not yet
+  document.querySelector('[data-panel="bioSection"]').classList.add("hidden"); // passkeys for extensions: not yet
   if (IN_POPUP) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab && /^https?:/.test(tab.url || "")) { currentHost = hostOf(tab.url); currentTabId = tab.id; }
@@ -877,7 +929,7 @@ async function androidOpenWithRaw(rawB64) {
   } catch { session = null; return false; }
 }
 window.khAndroidBioResult = async (raw) => {
-  if (!raw || !(await androidOpenWithRaw(raw))) $("unlockErr").textContent = "Fingerprint didn't work. Use your master password.";
+  if (!raw || !(await androidOpenWithRaw(raw))) $("unlockErr").textContent = "Fingerprint didn't work. Use your vault password.";
 };
 window.khAndroidBioDone = (ok, msg) => {
   $("bioGo").disabled = false;
@@ -890,13 +942,12 @@ function androidAutofillRefresh() {
     "Turn this on so NandNest can fill in and save logins in other apps (Instagram, banking apps…) and in Chrome.";
   $("afBtn").textContent = on ? "Autofill settings" : "Turn on NandNest autofill";
 }
-window.khAndroidResume = () => { if (!$("afSection").classList.contains("hidden")) androidAutofillRefresh(); };
+window.khAndroidResume = () => { if (IS_ANDROID) androidAutofillRefresh(); };
 async function androidStart() {
-  $("afSection").classList.remove("hidden");
+  document.querySelector('[data-panel="afSection"]').classList.remove("hidden");
   $("afBtn").onclick = () => NandNestAndroid.enableAutofill();
   $("menuBtn").addEventListener("click", androidAutofillRefresh);
   $("syncBadge").addEventListener("click", androidAutofillRefresh);
-  $("bioSection").querySelector("h2").textContent = "Fingerprint unlock";
   $("bioUnlockBtn").textContent = "Unlock with fingerprint";
   let s = null; try { s = JSON.parse(NandNestAndroid.session() || "null"); } catch {}
   const blob = loadBlob();
@@ -913,7 +964,7 @@ async function androidStart() {
     return;
   }
   await store.init();
-  iconButton($("genBtn"), "wand", "Generator"); iconButton($("menuBtn"), "more", "More"); iconButton($("lockBtn"), "lock", "Lock");
+  iconButton($("genBtn"), "wand", "Generator"); iconButton($("menuBtn"), "more", "Menu"); paintThemeBtn(); buildMenu();
   if (IS_EXT) { $("openTabBtn").onclick = openFullPage; await extStart(); }
   else if (IS_ANDROID) { $("openTabBtn").classList.add("hidden"); await androidStart(); }
   else { $("openTabBtn").classList.add("hidden"); lock(); }

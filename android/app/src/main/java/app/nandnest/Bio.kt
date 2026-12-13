@@ -58,7 +58,7 @@ object Bio {
             override fun onAuthenticationError(code: Int, msg: CharSequence) { done(null, msg.toString()) }
         }
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(title).setNegativeButtonText("Use master password")
+            .setTitle(title).setNegativeButtonText("Use vault password")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).build()
         BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), cb).authenticate(info, BiometricPrompt.CryptoObject(cipher))
     }
