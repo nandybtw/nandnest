@@ -146,3 +146,16 @@ dialog::backdrop { background: rgba(30,6,8,.5); backdrop-filter: blur(2px); }
 @media (prefers-color-scheme: dark) { #toast { background: #fbf3ea; color: #2a1214; } }
 body.popup #vaultView .top { margin: -16px -16px 6px; }
 body.popup dialog { margin: auto; border-radius: 22px; }
+
+/* recovery key & hint */
+.small-note { font-size: .8rem; margin: 4px 0 0; }
+button.linkish { display: block; margin: 14px auto 0; background: none; border: none; color: var(--accent); font-size: .9rem; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-color-scheme: dark) { button.linkish { color: #e89a9d; } }
+.forgot { margin-top: 10px; padding: 14px; border-radius: 14px; background: var(--soft); }
+.forgot p { margin: 6px 0 10px; }
+#hintBox p { margin: 4px 0 10px; font-size: 1.05rem; color: var(--ink); overflow-wrap: anywhere; }
+.kit { font: 600 1.05rem/1.6 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .5px; text-align: center; padding: 14px; border: 2px dashed var(--gold); border-radius: 14px; background: var(--soft); overflow-wrap: anywhere; user-select: all; }
+.nudge { display: flex; gap: 12px; align-items: center; background: linear-gradient(135deg, #fff7e8, #fbeede); border: 1px solid #efd9b0; color: #4a2a06; border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); }
+.nudge p { margin: 0; flex: 1; font-size: .9rem; }
+.nudge button { min-height: 36px; border-radius: 10px; }
+@media (prefers-color-scheme: dark) { .nudge { background: linear-gradient(135deg, #3a2610, #2c1a0c); border-color: #5a3d17; color: #f6dfb3; } }

@@ -78,12 +78,19 @@ $("setupForm").addEventListener("submit", async (e) => {
   const a = $("setupPw").value, b = $("setupPw2").value;
   if (a.length < 12) return $("setupErr").textContent = "Use at least 12 characters.";
   if (a !== b) return $("setupErr").textContent = "The two passwords don't match.";
+  const hint = $("setupHint").value.trim();
+  if (hint && hint.toLowerCase().includes(a.toLowerCase())) return $("setupErr").textContent = "Your hint contains the password itself. Use a clue instead.";
   $("setupErr").textContent = "Creating…";
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  session = { key: await deriveKey(a, salt, KDF_ITERATIONS), salt, iter: KDF_ITERATIONS, data: { entries: [] } };
+  const raw = await deriveRaw(a, salt, KDF_ITERATIONS);
+  const secret = newRecoverySecret();
+  const keyMeta = { hint, secret, rk: await wrapForRecovery(secret, raw), updated: new Date().toISOString() };
+  session = { key: await keyFromRaw(raw), salt, iter: KDF_ITERATIONS, data: { entries: [], keyMeta } };
+  raw.fill(0);
   await persist();
-  $("setupPw").value = $("setupPw2").value = ""; $("setupErr").textContent = "";
-  openVault();
+  $("setupPw").value = $("setupPw2").value = $("setupHint").value = ""; $("setupErr").textContent = "";
+  await openVault();
+  showKit(secret);
 });
 $("unlockForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -126,6 +133,101 @@ const ICON = {
 };
 function iconButton(el, icon, label, shortLabel) { el.innerHTML = ICON[icon] + '<span class="lbl"></span>'; el.querySelector(".lbl").textContent = shortLabel || label; el.title = label; el.setAttribute("aria-label", label); }
 
+
+// ---------- recovery key & hint ----------
+let kitSecret = null, nudgeHidden = false;
+function showKit(secret) {
+  kitSecret = secret; $("kitCode").textContent = formatRecovery(secret); $("kitOk").checked = false; $("kitDone").disabled = true;
+  $("kitDlg").showModal();
+}
+$("kitOk").onchange = () => { $("kitDone").disabled = !$("kitOk").checked; };
+$("kitDone").onclick = () => { kitSecret = null; $("kitCode").textContent = ""; $("kitDlg").close(); render(); rkRefresh(); };
+$("kitDlg").addEventListener("cancel", (e) => { if (!$("kitOk").checked) e.preventDefault(); });
+$("kitCopy").onclick = () => copy(formatRecovery(kitSecret), "Recovery key copied", true);
+$("kitSave").onclick = () => {
+  const text = "NandNest recovery key\n\n" + formatRecovery(kitSecret) + "\n\nIf you forget your master password, open NandNest, tap \"Forgot your master password?\" and enter this key.\nKeep it private: with this key and your device or sync, someone could open your vault.\nCreated " + new Date().toLocaleDateString() + "\n";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = "NandNest-recovery-key.txt"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+function rkRefresh() {
+  if (!session) return;
+  const km = session.data.keyMeta || {};
+  $("rkInfo").textContent = km.rk
+    ? "Your recovery key is set up" + (km.hint ? " and you have a hint." : ". You haven't added a hint.")
+    : "No recovery key yet. Set one up so you can get back in if you ever forget your master password.";
+  $("rkBtn").textContent = km.rk ? "Make a new recovery key" : "Set up recovery key";
+  $("hintBtn").textContent = km.hint ? "Change hint" : "Add a hint";
+}
+function openRk(mode) {
+  if ($("menuDlg").open) $("menuDlg").close();
+  const km = session.data.keyMeta || {};
+  $("rkForm").reset(); $("rkErr").textContent = ""; $("rkForm").dataset.mode = mode;
+  $("rkHint").value = km.hint || "";
+  $("rkTitle").textContent = mode === "hint" ? "Password hint" : (km.rk ? "Make a new recovery key" : "Set up a recovery key");
+  $("rkText").textContent = mode === "hint" ? "A short clue shown on the unlock screen when you tap \"Forgot your master password?\"."
+    : (km.rk ? "Your old recovery key will stop working. Type your master password to get a new one." : "Type your master password and NandNest will give you a recovery key to save.");
+  $("rkHintWrap").classList.toggle("hidden", mode !== "hint");
+  $("rkGo").textContent = mode === "hint" ? "Save hint" : "Show my recovery key";
+  $("rkDlg").showModal();
+}
+$("rkBtn").onclick = () => openRk("key");
+$("hintBtn").onclick = () => openRk("hint");
+$("rkCancel").onclick = () => $("rkDlg").close();
+$("rkForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("rkErr").textContent = "Checking…";
+  const pw = $("rkPw").value, blob = loadBlob();
+  let raw; try { raw = await deriveRaw(pw, b64.from(blob.salt), blob.iter); await decryptWithKey(await keyFromRaw(raw), blob); }
+  catch { return $("rkErr").textContent = "That master password didn't work."; }
+  const km = { ...(session.data.keyMeta || {}) };
+  if ($("rkForm").dataset.mode === "hint") {
+    const hint = $("rkHint").value.trim();
+    if (hint && hint.toLowerCase().includes(pw.toLowerCase())) { raw.fill(0); return $("rkErr").textContent = "Your hint contains the password itself. Use a clue instead."; }
+    km.hint = hint; km.updated = new Date().toISOString(); session.data.keyMeta = km;
+    raw.fill(0); await persist(); $("rkDlg").close(); rkRefresh(); toast(hint ? "Hint saved" : "Hint removed");
+  } else {
+    const secret = newRecoverySecret();
+    session.data.keyMeta = { ...km, secret, rk: await wrapForRecovery(secret, raw), updated: new Date().toISOString() };
+    raw.fill(0); await persist(); $("rkDlg").close(); showKit(secret);
+  }
+});
+// unlock screen: forgot password
+$("forgotBtn").onclick = () => {
+  const blob = loadBlob() || {}, box = $("forgotBox"), open = box.classList.toggle("hidden") === false;
+  if (!open) return;
+  $("hintBox").classList.toggle("hidden", !blob.hint); $("hintText").textContent = blob.hint || "";
+  $("useRecoveryBtn").classList.toggle("hidden", !blob.rk);
+  $("forgotText").textContent = blob.rk ? "Still stuck? Use the recovery key you saved when you set up NandNest."
+    : (blob.hint ? "This vault has no recovery key, so the hint is the only clue. " : "This vault has no hint or recovery key. ") + "If it was synced, or you have a backup file, you'll still need this master password to open it. That's what keeps it private.";
+};
+$("useRecoveryBtn").onclick = () => { $("recoverForm").reset(); $("recErr").textContent = ""; paintStrength($("recStrength"), ""); $("recoverDlg").showModal(); };
+$("recCancel").onclick = () => $("recoverDlg").close();
+$("recNew").addEventListener("input", e => paintStrength($("recStrength"), e.target.value));
+$("recoverForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const n = $("recNew").value, hint = $("recHint").value.trim();
+  if (n.length < 12) return $("recErr").textContent = "Use at least 12 characters.";
+  if (n !== $("recNew2").value) return $("recErr").textContent = "The new passwords don't match.";
+  if (hint && hint.toLowerCase().includes(n.toLowerCase())) return $("recErr").textContent = "Your hint contains the password itself. Use a clue instead.";
+  $("recGo").disabled = true; $("recErr").textContent = "Checking your recovery key…";
+  try {
+    const blob = loadBlob();
+    let data;
+    try { const old = await unwrapRecovery($("recCode").value, blob.rk); data = await decryptWithKey(await keyFromRaw(old), blob); old.fill(0); }
+    catch { return $("recErr").textContent = "That recovery key didn't work. Check it and try again."; }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const raw = await deriveRaw(n, salt, KDF_ITERATIONS);
+    if (!data.keyMeta?.secret) data.keyMeta = { ...(data.keyMeta || {}), secret: normRecovery($("recCode").value) };
+    data.keyMeta.hint = hint;
+    await rewrapRecovery(data, raw);
+    if (!Array.isArray(data.entries)) data.entries = [];
+    session = { key: await keyFromRaw(raw), salt, iter: KDF_ITERATIONS, data }; raw.fill(0);
+    const nb = await saveLocal();
+    if (data.sync?.gistId) { try { await gist.write(data.sync.token, data.sync.gistId, nb); } catch {} }
+    $("recoverDlg").close(); $("forgotBox").classList.add("hidden");
+    await openVault(); toast("Welcome back! Your new master password is set.");
+  } finally { $("recGo").disabled = false; }
+});
+
 // ---------- list ----------
 let filter = "all"; // "all", "fav", or a folder name
 const SUGGESTED_FOLDERS = ["Social", "Email", "Banking", "Shopping", "Work", "Games", "Streaming"];
@@ -151,6 +253,12 @@ function render() {
     .filter(x => !q || [x.site, x.url, x.user, x.notes, x.folder].some(f => (f || "").toLowerCase().includes(q)))
     .sort((a, b) => here(b) - here(a) || (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
   const list = $("list"); list.innerHTML = "";
+  if (!session.data.keyMeta?.rk && !nudgeHidden && !IS_EXT) {
+    const n = document.createElement("div"); n.className = "nudge";
+    n.innerHTML = '<p><strong>Never get locked out.</strong> Set up a recovery key in case you forget your master password.</p><button type="button" class="primary">Set up</button><button type="button">Later</button>';
+    const [go, later] = n.querySelectorAll("button"); go.onclick = () => openRk("key"); later.onclick = () => { nudgeHidden = true; render(); };
+    list.appendChild(n);
+  }
   if (!entries.length) {
     const e = document.createElement("div"); e.className = "empty";
     if (session.data.entries.length) e.textContent = "No logins match.";
@@ -310,7 +418,7 @@ $("genClose").onclick = () => $("genDlg").close();
 $("genBtn").onclick = () => openGenerator(false);
 
 // ---------- backup / settings ----------
-$("menuBtn").onclick = () => $("menuDlg").showModal();
+$("menuBtn").onclick = () => { rkRefresh(); $("menuDlg").showModal(); };
 $("menuClose").onclick = () => $("menuDlg").close();
 $("exportBtn").onclick = () => {
   if (IS_ANDROID) { NandNestAndroid.saveBackup(JSON.stringify(store.get())); return; }
@@ -345,7 +453,9 @@ $("pwForm").addEventListener("submit", async (e) => {
   try { await decryptVault($("pwOld").value, loadBlob()); } catch { return $("pwErr").textContent = "Current master password is wrong."; }
   await syncNow(); // pick up changes from other devices before switching keys
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  session.key = await deriveKey(n, salt, KDF_ITERATIONS); session.salt = salt; session.iter = KDF_ITERATIONS;
+  const raw = await deriveRaw(n, salt, KDF_ITERATIONS);
+  await rewrapRecovery(session.data, raw);
+  session.key = await keyFromRaw(raw); session.salt = salt; session.iter = KDF_ITERATIONS; raw.fill(0);
   if (IS_EXT) extPublish();
   if (IS_ANDROID) androidPublish();
   const blob = await saveLocal();
@@ -646,7 +756,7 @@ $("rekeyForm").addEventListener("submit", async (e) => {
   try { if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload. It will try again."); }
   $("rekeyDlg").close(); rekeyAsked = false; toast("Using the new master password");
 });
-$("syncBadge").onclick = () => { $("menuDlg").showModal(); };
+$("syncBadge").onclick = () => { rkRefresh(); $("menuDlg").showModal(); };
 $("syncNowBtn").onclick = async () => { await syncNow(); if ($("syncBadge").dataset.state === "ok") toast("Synced"); };
 $("syncSetupBtn").onclick = () => { $("menuDlg").close(); $("syncForm").reset(); $("syncErr").textContent = ""; $("syncDlg").showModal(); };
 $("syncCancel").onclick = () => $("syncDlg").close();

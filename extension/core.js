@@ -30,12 +30,45 @@ async function keyFromRaw(raw) {
   if (IS_EXT || IS_ANDROID) RAW.set(key, new Uint8Array(raw));
   return key;
 }
-async function deriveKey(password, salt, iterations) {
+async function deriveRaw(password, salt, iterations) {
   const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, 256));
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, 256));
+}
+async function deriveKey(password, salt, iterations) {
+  const raw = await deriveRaw(password, salt, iterations);
   const key = await keyFromRaw(raw);
   raw.fill(0);
   return key;
+}
+// ---------- recovery key ----------
+// A random 160-bit code shown once to the user ("NEST-XXXX-..."). The vault key is also stored wrapped
+// (AES-GCM) under a key derived from this code, so the code alone can reopen the vault and set a new
+// master password. The code itself is kept inside the encrypted vault data so the wrap can be redone
+// whenever the master password changes. No server is involved.
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", RECOVERY_ITERATIONS = 200000;
+function newRecoverySecret() {
+  const b = crypto.getRandomValues(new Uint8Array(20)); let bits = 0, val = 0, out = "";
+  for (const x of b) { val = (val << 8) | x; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  return out; // 32 characters
+}
+function formatRecovery(s) { return "NEST-" + s.match(/.{4}/g).join("-"); }
+function normRecovery(code) { return (code || "").toUpperCase().replace(/^\s*NEST/, "").replace(/[^A-Z2-7]/g, ""); }
+async function recoveryKek(secret, salt, iter) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(normRecovery(secret)), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function wrapForRecovery(secret, raw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await recoveryKek(secret, salt, RECOVERY_ITERATIONS), raw);
+  return { salt: b64.to(salt), iter: RECOVERY_ITERATIONS, iv: b64.to(iv), ct: b64.to(ct) };
+}
+async function unwrapRecovery(code, rk) {
+  const kek = await recoveryKek(code, b64.from(rk.salt), rk.iter);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.from(rk.iv) }, kek, b64.from(rk.ct)));
+}
+// After the master password changes, re-wrap the vault key for the existing recovery code.
+async function rewrapRecovery(data, raw) {
+  if (data.keyMeta?.secret) data.keyMeta = { ...data.keyMeta, rk: await wrapForRecovery(data.keyMeta.secret, raw), updated: new Date().toISOString() };
 }
 async function encryptVault(key, salt, iterations, data) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -43,7 +76,11 @@ async function encryptVault(key, salt, iterations, data) {
   // Bind the header to the ciphertext so nobody can swap the salt/iterations unnoticed.
   const aad = enc.encode(JSON.stringify([header.app, header.v, header.kdf, header.iter, header.salt]));
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, enc.encode(JSON.stringify(data)));
-  return { ...header, ct: b64.to(ct) };
+  const out = { ...header, ct: b64.to(ct) };
+  // Readable while locked: the optional hint and the recovery-wrapped key (both outside the AAD on purpose).
+  if (data.keyMeta?.hint) out.hint = String(data.keyMeta.hint).slice(0, 120);
+  if (data.keyMeta?.rk) out.rk = data.keyMeta.rk;
+  return out;
 }
 async function decryptWithKey(key, blob) {
   if (!blob || blob.app !== "myvault" || blob.v !== 1) throw new Error("format");
@@ -77,6 +114,8 @@ function mergeData(local, remote) {
   }
   const entries = [...byId.values()].filter(x => !(deleted[x.id] && deleted[x.id] >= (x.updated || "")));
   const merged = { ...remote, ...local, entries, deleted };
+  const km = [local.keyMeta, remote.keyMeta].filter(Boolean).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""))[0];
+  if (km) merged.keyMeta = km;
   return { merged, localChanged: canon(merged) !== canon(local), remoteChanged: canon(merged) !== canon(remote) };
 }
 const GH = "https://api.github.com", GIST_FILE = "myvault.json", GIST_DESC = "NandNest encrypted sync (please don't edit)";

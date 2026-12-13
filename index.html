@@ -23,13 +23,16 @@
   <div class="card narrow">
     <img class="logo" src="icon.svg" alt="">
     <h1>Create your vault</h1>
-    <p class="muted">Pick one master password. It unlocks everything else. It is never stored, and it cannot be recovered if you forget it, so write it down somewhere safe.</p>
+    <p class="muted">Pick one master password. It unlocks everything else and is never stored anywhere. Next, you'll get a recovery key, just in case you ever forget it.</p>
     <form id="setupForm" autocomplete="off">
       <label for="setupPw">Master password (at least 12 characters)</label>
       <input id="setupPw" type="password" autocomplete="new-password" required minlength="12">
       <div class="strength"><div id="setupStrength"></div></div>
       <label for="setupPw2">Type it again</label>
       <input id="setupPw2" type="password" autocomplete="new-password" required>
+      <label for="setupHint">Password hint (optional)</label>
+      <input id="setupHint" type="text" maxlength="120" autocomplete="off" placeholder="A clue only you would understand">
+      <p class="muted small-note">Shown on the unlock screen if you forget. Anyone holding your device can read it, so never put the password itself here.</p>
       <div class="error" id="setupErr"></div>
       <button class="primary" style="width:100%;margin-top:6px" type="submit">Create vault</button>
     </form>
@@ -51,6 +54,12 @@
       <button class="primary" style="width:100%;margin-top:6px" type="submit" id="unlockBtn">Unlock</button>
     </form>
     <button type="button" id="bioUnlockBtn" class="hidden" style="width:100%;margin-top:10px">Unlock with fingerprint / face</button>
+    <button type="button" id="forgotBtn" class="linkish">Forgot your master password?</button>
+    <div id="forgotBox" class="forgot hidden">
+      <div id="hintBox" class="hidden"><strong>Your hint</strong><p id="hintText"></p></div>
+      <p class="muted" id="forgotText"></p>
+      <button type="button" class="primary hidden" id="useRecoveryBtn" style="width:100%">Use my recovery key</button>
+    </div>
   </div>
 </section>
 
@@ -159,6 +168,14 @@
     <p class="muted" id="afInfo"></p>
     <button type="button" id="afBtn" class="primary">Turn on NandNest autofill</button>
     </div>
+    <div id="rkSection">
+    <h2 style="margin-top:20px">Recovery key &amp; hint</h2>
+    <p class="muted" id="rkInfo"></p>
+    <div class="row wrapflex">
+      <button type="button" id="rkBtn">Set up recovery key</button>
+      <button type="button" id="hintBtn">Change hint</button>
+    </div>
+    </div>
     <div id="bioSection">
     <h2 style="margin-top:20px">Fingerprint / face unlock</h2>
     <p class="muted" id="bioInfo"></p>
@@ -182,6 +199,60 @@
 </dialog>
 
 <!-- Change master password -->
+<dialog id="kitDlg">
+  <div class="card">
+    <h2>Your recovery key</h2>
+    <p class="muted">If you ever forget your master password, this key lets you back in and set a new one. It's shown only now. Save it somewhere safe and offline: print it, write it down, or keep the file somewhere private.</p>
+    <div class="kit" id="kitCode"></div>
+    <div class="row wrapflex" style="margin-top:10px">
+      <button type="button" id="kitCopy">Copy</button>
+      <button type="button" id="kitSave">Download as a file</button>
+    </div>
+    <p class="muted small-note">Anyone with this key and your device or sync can open your vault, so treat it like a spare house key.</p>
+    <label class="check"><input type="checkbox" id="kitOk"> I've saved my recovery key</label>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="primary" id="kitDone" disabled>Done</button></div>
+  </div>
+</dialog>
+
+<dialog id="recoverDlg">
+  <form id="recoverForm" class="card" method="dialog" autocomplete="off">
+    <h2>Reset with your recovery key</h2>
+    <label for="recCode">Recovery key</label>
+    <input id="recCode" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NEST-XXXX-XXXX-...">
+    <label for="recNew">New master password (at least 12 characters)</label>
+    <input id="recNew" type="password" required minlength="12" autocomplete="new-password">
+    <div class="strength"><div id="recStrength"></div></div>
+    <label for="recNew2">Type it again</label>
+    <input id="recNew2" type="password" required autocomplete="new-password">
+    <label for="recHint">New hint (optional)</label>
+    <input id="recHint" type="text" maxlength="120" autocomplete="off">
+    <div class="error" id="recErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="recCancel">Cancel</button>
+      <button type="submit" class="primary" id="recGo">Reset and unlock</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="rkDlg">
+  <form id="rkForm" class="card" method="dialog" autocomplete="off">
+    <h2 id="rkTitle">Recovery key</h2>
+    <p class="muted" id="rkText"></p>
+    <div id="rkHintWrap">
+      <label for="rkHint">Password hint (optional)</label>
+      <input id="rkHint" type="text" maxlength="120" autocomplete="off" placeholder="A clue only you would understand">
+      <p class="muted small-note">Anyone holding your device can read the hint. Never put the password itself here.</p>
+    </div>
+    <label for="rkPw">Your master password</label>
+    <input id="rkPw" type="password" required autocomplete="current-password">
+    <div class="error" id="rkErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="rkCancel">Cancel</button>
+      <button type="submit" class="primary" id="rkGo">Continue</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="pwDlg">
   <form id="pwForm" class="card" method="dialog" autocomplete="off">
     <h2>Change master password</h2>
