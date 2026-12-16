@@ -21,7 +21,7 @@ async function getMap(name) { return (await chrome.storage.session.get(name))[na
 async function setMap(name, v) { await chrome.storage.session.set({ [name]: v }); }
 
 function syncLater(sess) {
-  if (!sess.data.sync?.token) return;
+  if (!syncIsOn(sess.data)) return;
   syncOnce(sess, () => saveSession(sess)).catch(() => {}); // the app retries and reports problems
 }
 

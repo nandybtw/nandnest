@@ -1,0 +1,18 @@
+# NandNest sync server (Cloudflare Worker + SQLite Durable Objects, Workers Free plan).
+# Deployed by .github/workflows/sync-server.yml with the repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+name = "nandnest-sync"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "Vault"
+
+[[durable_objects.bindings]]
+name = "PAIR"
+class_name = "Pair"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Vault", "Pair"]

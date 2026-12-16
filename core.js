@@ -7,7 +7,7 @@
  *    and a wrong vault password (decryption fails).
  *  - Only the encrypted blob is stored (localStorage). The vault password and key never leave memory,
  *    and the key is marked non-extractable.
- *  - Network access is limited to api.github.com (optional sync) and api.pwnedpasswords.com (leak check,
+ *  - Network access is limited to the NandNest sync server and api.github.com (optional sync) and api.pwnedpasswords.com (leak check,
  *    only when asked, sending just a 5-character SHA-1 prefix: k-anonymity).
  */
 const STORE_KEY = "myvault.v1";
@@ -169,6 +169,77 @@ const gist = {
   },
 };
 
+// ---------- NandNest sync server (Cloudflare; see sync-server/) ----------
+// The server keeps only the encrypted vault, at a random id that only devices knowing its random secret can use.
+const NEST_URL = (typeof window !== "undefined" && window.NN_NEST_URL) || "https://nandnest-sync.REPLACE_ME.workers.dev";
+const b64u = (bytes) => b64.to(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64uFrom = (s) => b64.from(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+async function nestFetch(path, opts = {}) {
+  let res;
+  try { res = await fetch(NEST_URL + path, { ...opts, cache: "no-store", headers: { ...(opts.headers || {}), ...(opts.body ? { "Content-Type": "application/json" } : {}) } }); }
+  catch { throw new Error("offline"); }
+  if (res.status === 401 || res.status === 403) throw new Error("auth");
+  if (res.status === 409) throw new Error("conflict");
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("http " + res.status);
+  return res.json();
+}
+const nest = {
+  newLink() { return { kind: "nest", id: b64u(crypto.getRandomValues(new Uint8Array(16))), secret: b64u(crypto.getRandomValues(new Uint8Array(32))) }; },
+  auth(s) { return { Authorization: "Bearer " + s.secret }; },
+  async read(s) { const r = await nestFetch("/v1/vault/" + s.id, { headers: this.auth(s) }); return r && r.blob ? r : null; },
+  async write(s, blob, rev) { const r = await nestFetch("/v1/vault/" + s.id, { method: "PUT", headers: this.auth(s), body: JSON.stringify({ blob, rev }) }); return r.rev; },
+  async wipe(s) { await nestFetch("/v1/vault/" + s.id, { method: "DELETE", headers: this.auth(s) }); },
+  async pairCreate(payload) { return nestFetch("/v1/pair", { method: "POST", body: JSON.stringify({ payload }) }); },
+  async pairTake(code) { const r = await nestFetch("/v1/pair/" + encodeURIComponent(code)); return r && r.payload; },
+};
+// One place that knows how to read and write the synced copy, for either kind of sync.
+function syncAdapter(s) {
+  if (s && s.kind === "nest" && s.id && s.secret) return {
+    read: () => nest.read(s),
+    write: (blob, cur) => nest.write(s, blob, cur ? cur.rev : 0),
+  };
+  if (s && s.token) return {
+    async read() { if (!s.gistId) s.gistId = await gist.find(s.token); const blob = s.gistId ? await gist.read(s.token, s.gistId) : null; return blob ? { blob } : null; },
+    async write(blob) { if (s.gistId) await gist.write(s.token, s.gistId, blob); else s.gistId = await gist.create(s.token, blob); },
+  };
+  return null;
+}
+function syncIsOn(data) { return !!syncAdapter(data && data.sync); }
+
+// ---------- "Link a new device" ----------
+// The link (where the synced vault lives, and its secret) is encrypted with the vault key, so a QR code or
+// short code is useless without the vault password. It also expires after 2 minutes.
+const LINK_PREFIX = "NN2.", LINK_TTL = 2 * 60 * 1000, LINK_AAD = enc.encode("nandnest-link-2");
+// Packed small so the QR code stays easy to scan: salt(16) iter(4) iv(12) then the encrypted
+// [kind(1) expiry-seconds(4) then id(16)+secret(32) for the sync server, or JSON for GitHub].
+async function makeLinkPayload(sess) {
+  const s = sess.data.sync, exp = Math.floor((Date.now() + LINK_TTL) / 1000);
+  const body = s.kind === "nest" ? new Uint8Array([...b64uFrom(s.id), ...b64uFrom(s.secret)]) : enc.encode(JSON.stringify({ token: s.token, gistId: s.gistId || null }));
+  const inner = new Uint8Array(5 + body.length); inner[0] = s.kind === "nest" ? 1 : 2; new DataView(inner.buffer).setUint32(1, exp); inner.set(body, 5);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: LINK_AAD }, sess.key, inner));
+  const out = new Uint8Array(32 + ct.length); out.set(sess.salt, 0); new DataView(out.buffer).setUint32(16, sess.iter); out.set(iv, 20); out.set(ct, 32);
+  return LINK_PREFIX + b64u(out);
+}
+function parseLinkPayload(text) { // accepts the bare payload or a link that carries it after #link=
+  const m = String(text || "").trim().match(/NN2\.[A-Za-z0-9_-]+/);
+  if (!m) return null;
+  try { const b = b64uFrom(m[0].slice(LINK_PREFIX.length)); if (b.length < 32 + 16 + 5) return null;
+    return { raw: m[0], salt: b.slice(0, 16), iter: new DataView(b.buffer, b.byteOffset).getUint32(16), iv: b.slice(20, 32), ct: b.slice(32) }; } catch { return null; }
+}
+async function openLinkPayload(password, p) { // throws "password" or "expired"
+  const key = await deriveKey(password, p.salt, p.iter);
+  let inner;
+  try { inner = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: p.iv, additionalData: LINK_AAD }, key, p.ct)); }
+  catch { throw new Error("password"); }
+  const exp = new DataView(inner.buffer).getUint32(1) * 1000;
+  if (Date.now() > exp + 60 * 1000) throw new Error("expired");
+  if (inner[0] === 1) return { kind: "nest", id: b64u(inner.slice(5, 21)), secret: b64u(inner.slice(21, 53)) };
+  const g = JSON.parse(dec.decode(inner.slice(5)));
+  return { token: g.token, gistId: g.gistId || undefined };
+}
+
 // ---------- storage (localStorage on the web, chrome.storage.local in the extension) ----------
 const store = {
   cache: null,
@@ -207,23 +278,36 @@ function entryMatchesHost(x, host) {
 function siteNameFor(host) { const l = baseDomain(host).split(".")[0]; return l ? l[0].toUpperCase() + l.slice(1) : host; }
 
 // ---------- background-safe sync (no UI): merge with the synced copy and upload ----------
-// Returns "ok", "off", "rekey" (synced copy uses another vault password; the app will ask), or throws.
+// Returns { status: "ok" | "ok-changed" | "off" | "rekey", remote } or throws ("offline", "auth", ...).
+// "rekey" means the synced copy uses another vault password; the app will ask for it.
 async function syncOnce(sess, saveLocalFn) {
-  const s = sess.data.sync; if (!s || !s.token) return "off";
-  if (!s.gistId) s.gistId = await gist.find(s.token);
-  const remote = s.gistId ? await gist.read(s.token, s.gistId) : null;
-  if (!remote) {
-    const blob = await saveLocalFn();
-    if (s.gistId) await gist.write(s.token, s.gistId, blob); else { s.gistId = await gist.create(s.token, blob); await saveLocalFn(); }
-    return "ok";
+  const ad = syncAdapter(sess.data.sync); if (!ad) return { status: "off" };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await ad.read();
+    try {
+      if (!cur) { const blob = await saveLocalFn(); await ad.write(blob, null); await saveLocalFn(); return { status: "ok" }; }
+      if (!sameKdf(cur.blob, sess)) return { status: "rekey", remote: cur.blob };
+      const remoteData = await decryptWithKey(sess.key, cur.blob);
+      const { merged, localChanged, remoteChanged } = mergeData(sess.data, remoteData);
+      sess.data = merged;
+      const blob = await saveLocalFn();
+      if (remoteChanged) await ad.write(blob, cur);
+      return { status: localChanged ? "ok-changed" : "ok" };
+    } catch (e) {
+      if (e.message === "conflict") continue; // another device saved first: fetch its copy, merge and try again
+      throw e;
+    }
   }
-  if (!sameKdf(remote, sess)) return "rekey";
-  const remoteData = await decryptWithKey(sess.key, remote);
-  const { merged, localChanged, remoteChanged } = mergeData(sess.data, remoteData);
-  sess.data = merged;
-  const blob = await saveLocalFn();
-  if (remoteChanged) await gist.write(s.token, s.gistId, blob);
-  return localChanged ? "ok-changed" : "ok";
+  throw new Error("busy");
+}
+// Upload this device's copy as-is (after a vault password change), replacing the synced copy.
+async function syncPushOver(sess, blob) {
+  const ad = syncAdapter(sess.data.sync); if (!ad) return;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await ad.read();
+    try { await ad.write(blob, cur); return; } catch (e) { if (e.message !== "conflict") throw e; }
+  }
+  throw new Error("busy");
 }
 
 function uid() { return b64.to(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/=]/g, ""); }

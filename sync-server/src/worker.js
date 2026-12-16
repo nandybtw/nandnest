@@ -1,0 +1,136 @@
+// NandNest sync server.
+//
+// It only ever stores vaults that are already encrypted on the device with the user's vault password
+// (AES-256-GCM, key from PBKDF2). The server can't read them. There are no user accounts:
+//  - each synced vault lives at a random id, and only devices that know its random secret can read or change it;
+//  - "Link a new device" codes are short-lived (2 minutes), single-use, and carry a payload that is itself
+//    encrypted with the vault key, so a code alone is useless without the vault password.
+import { DurableObject } from "cloudflare:workers";
+
+const MAX_BLOB = 1_500_000;      // characters of encrypted JSON (a vault with thousands of logins is ~1 MB)
+const MAX_PAIR = 4_000;
+const PAIR_TTL_MS = 2 * 60 * 1000;
+const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/O, 1/I
+const ID_RE = /^[A-Za-z0-9_-]{22}$/;      // 16 random bytes, base64url
+const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;  // 32 random bytes, base64url
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*", // auth is a bearer secret, never cookies, so any origin is fine
+  "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+async function sha256hex(s) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function sameStr(a, b) { // constant-time-ish compare of equal-length hex strings
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+export default {
+  async fetch(req, env) {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    const url = new URL(req.url);
+    const parts = url.pathname.split("/").filter(Boolean); // ["v1", "vault", id] | ["v1", "pair"] | ["v1", "pair", code]
+    try {
+      if (parts[0] !== "v1") return parts.length === 0 ? json({ app: "nandnest-sync", ok: true }) : json({ error: "not found" }, 404);
+
+      if (parts[1] === "vault" && parts.length === 3) {
+        const id = parts[2];
+        if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
+        const secret = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+        if (!SECRET_RE.test(secret)) return json({ error: "auth" }, 401);
+        const stub = env.VAULT.get(env.VAULT.idFromName(id));
+        const hash = await sha256hex(secret);
+        if (req.method === "GET") return json(...await stub.read(hash));
+        if (req.method === "PUT") {
+          const body = await req.text();
+          if (body.length > MAX_BLOB + 100) return json({ error: "too big" }, 413);
+          let p; try { p = JSON.parse(body); } catch { return json({ error: "bad json" }, 400); }
+          if (!p || typeof p.blob !== "object" || !Number.isInteger(p.rev) || p.rev < 0) return json({ error: "bad request" }, 400);
+          return json(...await stub.write(hash, JSON.stringify(p.blob), p.rev));
+        }
+        if (req.method === "DELETE") return json(...await stub.wipe(hash));
+        return json({ error: "method" }, 405);
+      }
+
+      if (parts[1] === "pair" && parts.length === 2 && req.method === "POST") {
+        const body = await req.text();
+        if (body.length > MAX_PAIR) return json({ error: "too big" }, 413);
+        let p; try { p = JSON.parse(body); } catch { return json({ error: "bad json" }, 400); }
+        if (typeof p?.payload !== "string" || !p.payload) return json({ error: "bad request" }, 400);
+        for (let tries = 0; tries < 5; tries++) {
+          const rnd = crypto.getRandomValues(new Uint8Array(6));
+          const code = [...rnd].map(b => CODE_ALPHABET[b % 32]).join("");
+          const ok = await env.PAIR.get(env.PAIR.idFromName(code)).put(p.payload, PAIR_TTL_MS);
+          if (ok) return json({ code, expiresIn: PAIR_TTL_MS / 1000 });
+        }
+        return json({ error: "busy" }, 503);
+      }
+      if (parts[1] === "pair" && parts.length === 3 && req.method === "GET") {
+        const code = parts[2].toUpperCase().replace(/[^0-9A-Z]/g, "");
+        if (code.length !== 6) return json({ error: "bad code" }, 400);
+        const payload = await env.PAIR.get(env.PAIR.idFromName(code)).take();
+        return payload ? json({ payload }) : json({ error: "not found" }, 404);
+      }
+      return json({ error: "not found" }, 404);
+    } catch (e) {
+      return json({ error: "server" }, 500);
+    }
+  },
+};
+
+// One Durable Object per synced vault: strongly consistent, so two devices can't overwrite each other.
+// A write must name the revision it was based on; if another device wrote first the device gets 409,
+// downloads the newer copy, merges and tries again.
+export class Vault extends DurableObject {
+  async read(hash) {
+    const s = this.ctx.storage;
+    const owner = await s.get("hash");
+    if (!owner) return [{ error: "not found" }, 404];
+    if (!sameStr(owner, hash)) return [{ error: "auth" }, 403];
+    return [{ rev: (await s.get("rev")) || 0, blob: JSON.parse((await s.get("blob")) || "null") }, 200];
+  }
+  async write(hash, blobStr, rev) {
+    if (blobStr.length > MAX_BLOB) return [{ error: "too big" }, 413];
+    const s = this.ctx.storage;
+    const owner = await s.get("hash");
+    if (owner && !sameStr(owner, hash)) return [{ error: "auth" }, 403];
+    const cur = owner ? (await s.get("rev")) || 0 : 0;
+    if (rev !== cur) return [{ error: "conflict", rev: cur }, 409];
+    await s.put({ hash, rev: cur + 1, blob: blobStr, updated: Date.now() });
+    return [{ rev: cur + 1 }, 200];
+  }
+  async wipe(hash) {
+    const s = this.ctx.storage;
+    const owner = await s.get("hash");
+    if (!owner) return [{ ok: true }, 200];
+    if (!sameStr(owner, hash)) return [{ error: "auth" }, 403];
+    await s.deleteAll();
+    return [{ ok: true }, 200];
+  }
+}
+
+// One tiny Durable Object per link code. It forgets the payload after it's read once or after 2 minutes.
+export class Pair extends DurableObject {
+  async put(payload, ttl) {
+    const s = this.ctx.storage;
+    const exp = await s.get("exp");
+    if (exp && exp > Date.now()) return false; // code already in use
+    await s.put({ payload, exp: Date.now() + ttl });
+    await s.setAlarm(Date.now() + ttl);
+    return true;
+  }
+  async take() {
+    const s = this.ctx.storage;
+    const [payload, exp] = [await s.get("payload"), await s.get("exp")];
+    await s.deleteAll();
+    return payload && exp > Date.now() ? payload : null;
+  }
+  async alarm() { await this.ctx.storage.deleteAll(); }
+}

@@ -15,7 +15,10 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.view.autofill.AutofillManager
+import android.Manifest
+import android.content.pm.PackageManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -43,6 +46,12 @@ class MainActivity : FragmentActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingBackup: String? = null
 
+    // Camera for scanning the "Link a new device" QR code: ask Android, then answer the page's request.
+    private var camRequest: PermissionRequest? = null
+    private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val r = camRequest; camRequest = null
+        if (r != null) { if (ok) r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny() }
+    }
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCallback = null
     }
@@ -81,6 +90,13 @@ class MainActivity : FragmentActivity() {
                 fileCallback?.onReceiveValue(null); fileCallback = cb
                 pickFile.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "*/*"))
                 return true
+            }
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val onlyCamera = request.resources.all { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+                if (request.origin.host != ORIGIN_HOST || !onlyCamera) { request.deny(); return }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else { camRequest?.deny(); camRequest = request; askCamera.launch(Manifest.permission.CAMERA) }
             }
         }
         web.addJavascriptInterface(Bridge(), "NandNestAndroid")

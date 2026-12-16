@@ -1,0 +1,1 @@
+{ "name": "nandnest-sync", "private": true, "devDependencies": { "wrangler": "^4" } }

@@ -113,15 +113,14 @@ $("unlockForm").addEventListener("submit", async (e) => {
   } finally { $("unlockBtn").disabled = false; }
 });
 async function openVault() {
-  if (pendingJoinToken) { // came here through "Get my vault from sync"
-    session.data.sync = { ...(session.data.sync || {}), token: pendingJoinToken.token, gistId: pendingJoinToken.gistId };
-    pendingJoinToken = null; await saveLocal();
+  if (pendingJoin) { // came here through "Get my vault from sync"
+    session.data.sync = pendingJoin; pendingJoin = null; await saveLocal();
   }
   if (IS_EXT) await extOpened();
   if (IS_ANDROID) await androidOpened();
   show("vaultView"); render(); bumpLock(); haptic(20);
   if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
-  setSyncBadge(session.data.sync?.token ? "idle" : "off");
+  setSyncBadge(syncIsOn(session.data) ? "idle" : "off");
   syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
   syncNow();
   setTimeout(quietLeakCheck, 4000);
@@ -236,7 +235,7 @@ $("recoverForm").addEventListener("submit", async (e) => {
     if (!Array.isArray(data.entries)) data.entries = [];
     session = { key: await keyFromRaw(raw), salt, iter: KDF_ITERATIONS, data }; raw.fill(0);
     const nb = await saveLocal();
-    if (data.sync?.gistId) { try { await gist.write(data.sync.token, data.sync.gistId, nb); } catch {} }
+    if (syncIsOn(data)) { try { await syncPushOver(session, nb); } catch {} }
     $("recoverDlg").close(); $("forgotBox").classList.add("hidden");
     await openVault(); toast("Welcome back! Your new vault password is set.");
   } finally { $("recGo").disabled = false; }
@@ -543,7 +542,7 @@ $("genBtn").onclick = () => { $("menuDlg").close(); openGenerator(false); };
 // ---------- backup / settings ----------
 // Days since the last backup, or null when no reminder is due (sync on, too new, or snoozed).
 function backupAge() {
-  const d = session?.data; if (!d || !d.entries.length || d.sync?.token) return null;
+  const d = session?.data; if (!d || !d.entries.length || syncIsOn(d)) return null;
   if (Date.parse(d.backupSnooze || "") > Date.now()) return null;
   const since = Date.parse(d.lastBackup || "") || Math.min(...d.entries.map(x => Date.parse(x.created || "") || Date.now()));
   const days = Math.floor((Date.now() - since) / DAY);
@@ -591,7 +590,7 @@ $("pwForm").addEventListener("submit", async (e) => {
   if (IS_EXT) extPublish();
   if (IS_ANDROID) androidPublish();
   const blob = await saveLocal();
-  if (session.data.sync?.gistId) { try { await gist.write(session.data.sync.token, session.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload the new vault password. Try Sync now."); } } $("pwDlg").close(); toast("Vault password changed. Download a fresh backup.");
+  if (syncIsOn(session.data)) { try { await syncPushOver(session, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload the new vault password. Try Sync now."); } } $("pwDlg").close(); toast("Vault password changed. Download a fresh backup.");
 });
 $("wipeBtn").onclick = async () => {
   if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. A synced copy on GitHub is not touched.", "Erase"))) return;
@@ -830,46 +829,46 @@ $("csvFile").addEventListener("change", async (e) => {
   toast(`Imported ${fresh.length} logins. Now delete the CSV file.`);
 });
 
-// ---------- sync (GitHub secret gist) ----------
-let syncTimer = null, syncInterval = null, syncing = null, syncAgain = false, rekeyAsked = false, pendingJoinToken = null;
+// ---------- sync (NandNest sync server, or a GitHub secret gist for older/advanced setups) ----------
+let syncTimer = null, syncInterval = null, syncing = null, syncAgain = false, rekeyAsked = false, pendingJoin = null;
 function setSyncBadge(state, detail) {
   const b = $("syncBadge");
   const t = { off: "Sync off", idle: "Sync on", busy: "Syncing…", ok: "Synced", error: "Sync problem", offline: "Offline" }[state];
   b.textContent = t; b.dataset.state = state; if ($("syncRowSub")) $("syncRowSub").textContent = state === "off" ? "Off. Use the same vault on phone and computer" : t;
   b.style.color = state === "error" ? "var(--danger)" : state === "ok" ? "var(--ok)" : "";
+  const on = state !== "off";
+  $("syncStateVal").textContent = on ? (state === "error" ? "Problem" : state === "offline" ? "Offline" : "On ✓") : "Off";
+  $("syncStateVal").dataset.state = on ? (state === "error" ? "error" : "on") : "off";
   const when = state === "ok" ? ` Last synced at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "";
-  $("syncInfo").textContent = state === "off"
-    ? "Sync is off. Turn it on to use the same vault on your phone and computer."
-    : (detail || "Sync is on. Changes go to your other devices automatically.") + when;
-  $("syncSetupBtn").classList.toggle("hidden", state !== "off");
-  $("syncNowBtn").classList.toggle("hidden", state === "off");
-  $("syncOffBtn").classList.toggle("hidden", state === "off");
+  $("syncInfo").textContent = !on
+    ? "Keep the same logins on your phone and computer. One tap, no account needed. Your vault stays locked with your vault password, so nobody else can read it, not even us."
+    : (detail || "Changes go to your other devices automatically.") + when;
+  $("syncSetupBtn").classList.toggle("hidden", on);
+  $("ghSetupBtn").classList.toggle("hidden", on);
+  $("linkBtn").classList.toggle("hidden", !on);
+  $("syncNowBtn").classList.toggle("hidden", !on);
+  $("syncOffBtn").classList.toggle("hidden", !on);
 }
-function scheduleSync() { if (!session?.data.sync?.token) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 1200); }
+function scheduleSync() { if (!session || !syncIsOn(session.data)) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 1200); }
 async function syncNow() {
-  if (!session?.data.sync?.token) return;
+  if (!session || !syncIsOn(session.data)) return;
   if (syncing) { syncAgain = true; return syncing; }
   syncing = (async () => {
     const me = session; setSyncBadge("busy");
     try {
-      const s = me.data.sync;
-      if (!s.gistId) { s.gistId = await gist.find(s.token); }
-      const remote = s.gistId ? await gist.read(s.token, s.gistId) : null;
-      if (!remote) {
-        const blob = await saveLocal();
-        s.gistId = s.gistId ? (await gist.write(s.token, s.gistId, blob), s.gistId) : await gist.create(s.token, blob);
-        await saveLocal();
-      } else if (!sameKdf(remote, me)) {
+      const r = await syncOnce(me, saveLocal);
+      if (session !== me) return;
+      if (r.status === "rekey") {
         setSyncBadge("error", "Your synced vault uses a different vault password.");
-        if (!rekeyAsked) { rekeyAsked = true; pendingRemote = remote; $("rekeyForm").reset(); $("rekeyErr").textContent = ""; if ($("menuDlg").open) $("menuDlg").close(); $("rekeyDlg").showModal(); }
+        if (!rekeyAsked) { rekeyAsked = true; pendingRemote = r.remote; $("rekeyForm").reset(); $("rekeyErr").textContent = ""; if ($("menuDlg").open) $("menuDlg").close(); $("rekeyDlg").showModal(); }
         return;
-      } else {
-        await applyRemote(me, remote);
       }
-      if (session === me) setSyncBadge("ok");
+      if (r.status === "ok-changed") render();
+      setSyncBadge("ok");
     } catch (err) {
       if (session !== me) return;
-      if (err.message === "auth") setSyncBadge("error", "GitHub didn't accept the sync code. It may have expired. Turn sync off and set it up again with a new code.");
+      const gh = !me.data.sync?.kind;
+      if (err.message === "auth") setSyncBadge("error", gh ? "GitHub didn't accept the sync code. It may have expired. Turn sync off and set it up again with a new code." : "The sync server didn't accept this device. Turn sync off here, then link it again from your other device.");
       else if (err.message === "offline") setSyncBadge("offline", "You're offline. Your changes are saved here and will sync when you're back online.");
       else setSyncBadge("error", "Sync failed (" + err.message + "). It will try again.");
     } finally {
@@ -878,15 +877,6 @@ async function syncNow() {
     }
   })();
   return syncing;
-}
-async function applyRemote(me, remote) {
-  const remoteData = await decryptWithKey(me.key, remote);
-  const { merged, localChanged, remoteChanged } = mergeData(me.data, remoteData);
-  if (session !== me) return;
-  me.data = merged;
-  const blob = await saveLocal();
-  if (localChanged) { render(); }
-  if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob);
 }
 let pendingRemote = null;
 $("rekeyCancel").onclick = () => $("rekeyDlg").close();
@@ -897,14 +887,26 @@ $("rekeyForm").addEventListener("submit", async (e) => {
   me.key = r.key; me.salt = r.salt; me.iter = r.iter;
   if (IS_EXT) extPublish();
   if (IS_ANDROID) androidPublish();
-  const { merged, remoteChanged } = mergeData(me.data, r.data);
-  me.data = merged; const blob = await saveLocal(); render();
-  try { if (remoteChanged) await gist.write(me.data.sync.token, me.data.sync.gistId, blob); setSyncBadge("ok"); } catch { setSyncBadge("error", "Couldn't upload. It will try again."); }
+  const { merged } = mergeData(me.data, r.data);
+  me.data = merged; await saveLocal(); render();
   $("rekeyDlg").close(); rekeyAsked = false; toast("Using the new vault password");
+  syncNow();
 });
 $("syncBadge").onclick = () => openMenu("syncPanel");
 $("syncNowBtn").onclick = async () => { await syncNow(); if ($("syncBadge").dataset.state === "ok") toast("Synced"); };
-$("syncSetupBtn").onclick = () => { $("menuDlg").close(); $("syncForm").reset(); $("syncErr").textContent = ""; $("syncDlg").showModal(); };
+
+// Turn on sync: one tap. Makes a private spot on the NandNest sync server and uploads the encrypted vault.
+$("syncSetupBtn").onclick = async () => {
+  const btn = $("syncSetupBtn"); btn.disabled = true; btn.textContent = "Turning on…";
+  try {
+    session.data.sync = nest.newLink();
+    await saveLocal(); setSyncBadge("idle");
+    await syncNow();
+    if ($("syncBadge").dataset.state === "ok") { haptic(20); toast("Sync is on\nNow link your other devices"); }
+  } finally { btn.disabled = false; btn.textContent = "Turn on sync"; }
+};
+// Advanced: GitHub secret gist (how sync worked before the sync server).
+$("ghSetupBtn").onclick = () => { $("menuDlg").close(); $("syncForm").reset(); $("syncErr").textContent = ""; $("syncDlg").showModal(); };
 $("syncCancel").onclick = () => $("syncDlg").close();
 $("syncForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -921,26 +923,152 @@ $("syncForm").addEventListener("submit", async (e) => {
   } finally { $("syncSave").disabled = false; }
 });
 $("syncOffBtn").onclick = async () => {
-  if (!(await confirmBox("Turn off sync here?", "This device stops syncing. Your logins stay here, and the synced copy stays on GitHub for your other devices.", "Turn off"))) return;
+  if (!(await confirmBox("Turn off sync here?", "This device stops syncing. Your logins stay here, and your other devices keep their copy.", "Turn off"))) return;
   delete session.data.sync; await saveLocal(); setSyncBadge("off"); toast("Sync off on this device");
 };
-$("joinBtn").onclick = () => { $("joinForm").reset(); $("joinErr").textContent = ""; $("joinDlg").showModal(); };
+
+// ----- Link a new device: QR code + short code, both expire in 2 minutes -----
+let linkTimer = null;
+function drawQr(text) {
+  const qr = qrcode(0, "M"); qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), q = 2, px = n + q * 2;
+  let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  $("qrBox").innerHTML = `<svg viewBox="0 0 ${px} ${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${px}" height="${px}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+async function makeLink() {
+  clearInterval(linkTimer);
+  $("qrBox").classList.remove("expired"); $("linkAgain").classList.add("hidden");
+  $("qrBox").innerHTML = '<div class="qrwait">Making a code…</div>'; $("pairCode").textContent = "···-···"; $("linkInfo").textContent = "Expires in 2 minutes. Only show it to your own devices.";
+  try {
+    const payload = await makeLinkPayload(session);
+    drawQr(payload);
+    let code = null; try { code = (await nest.pairCreate(payload))?.code; } catch {}
+    $("pairCode").textContent = code ? code.slice(0, 3) + "-" + code.slice(3) : "Scan only (offline)";
+    const end = Date.now() + LINK_TTL;
+    const tick = () => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      if (!left) { clearInterval(linkTimer); $("qrBox").classList.add("expired"); $("pairCode").textContent = "Expired"; $("linkInfo").textContent = "This code has expired."; $("linkAgain").classList.remove("hidden"); return; }
+      $("linkInfo").textContent = `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}. Only show it to your own devices.`;
+    };
+    tick(); linkTimer = setInterval(tick, 1000);
+  } catch (e) { $("qrBox").innerHTML = '<div class="qrwait">Couldn\'t make a code. Try again.</div>'; $("linkAgain").classList.remove("hidden"); }
+}
+$("linkBtn").onclick = () => { $("menuDlg").close(); $("linkDlg").showModal(); makeLink(); };
+$("linkAgain").onclick = () => makeLink();
+$("linkDone").onclick = () => $("linkDlg").close();
+$("linkDlg").addEventListener("close", () => { clearInterval(linkTimer); $("qrBox").innerHTML = ""; });
+
+// ----- Get my vault from sync (new device) -----
+let scanStream = null, scanLoop = null, gotLink = null;
+const CAN_SCAN = !IS_EXT && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+function stopScan() { clearTimeout(scanLoop); scanLoop = null; if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; } $("scanVideo").srcObject = null; }
+function showCodeEntry(msg) {
+  stopScan(); $("scanBox").classList.add("hidden"); $("scanInfo").classList.add("hidden"); $("typeCodeBtn").classList.add("hidden");
+  $("codeForm").classList.remove("hidden"); $("joinErr").textContent = msg || ""; setTimeout(() => $("codeIn").focus(), 50);
+}
+async function startScan() {
+  $("joinErr").textContent = "";
+  if (!CAN_SCAN) return showCodeEntry();
+  $("scanBox").classList.remove("hidden"); $("scanInfo").classList.remove("hidden"); $("typeCodeBtn").classList.remove("hidden"); $("codeForm").classList.add("hidden");
+  try { scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); }
+  catch { return showCodeEntry("Camera not available. Type the code instead."); }
+  if (!$("joinDlg").open) return stopScan();
+  const v = $("scanVideo"); v.srcObject = scanStream; try { await v.play(); } catch {}
+  let detector = null;
+  try { if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("qr_code")) detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch {}
+  if (!detector && !window.jsQR) { try { await loadScript("lib/jsqr.js"); } catch {} }
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+  const step = async () => {
+    if (!scanStream) return;
+    let text = null;
+    try {
+      if (v.readyState >= 2) {
+        if (detector) { const r = await detector.detect(v); text = r[0]?.rawValue || null; }
+        else if (window.jsQR) {
+          const w = 480, h = Math.round(w * (v.videoHeight / v.videoWidth || 0.75)); cv.width = w; cv.height = h;
+          cx.drawImage(v, 0, 0, w, h); const r = jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" }); text = r?.data || null;
+        }
+      }
+    } catch {}
+    const p = text && parseLinkPayload(text);
+    if (p) { haptic(30); stopScan(); return gotLinkPayload(p); }
+    if (text) $("joinErr").textContent = "That's not a NandNest code. Scan the one on your other device.";
+    scanLoop = setTimeout(step, 200);
+  };
+  step();
+}
+function gotLinkPayload(p) {
+  gotLink = p; $("joinDlg").close();
+  $("linkPwForm").reset(); $("linkPwErr").textContent = ""; $("linkPwDlg").showModal();
+}
+$("joinBtn").onclick = () => { $("joinDlg").showModal(); startScan(); };
 $("joinCancel").onclick = () => $("joinDlg").close();
-$("joinForm").addEventListener("submit", async (e) => {
+$("joinDlg").addEventListener("close", stopScan);
+$("typeCodeBtn").onclick = () => showCodeEntry();
+$("codeIn").addEventListener("input", () => { const c = $("codeIn").value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6); $("codeIn").value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3) : c; });
+$("codeForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const token = $("joinToken").value.trim(); $("joinErr").textContent = "Looking for your vault…"; $("joinGo").disabled = true;
+  const code = $("codeIn").value.replace(/[^0-9A-Z]/gi, "").toUpperCase();
+  if (code.length !== 6) return $("joinErr").textContent = "The code has 6 letters and numbers, like 7Q2-K9X.";
+  $("joinErr").textContent = "Checking…"; $("codeGo").disabled = true;
+  try {
+    const payload = await nest.pairTake(code);
+    const p = payload && parseLinkPayload(payload);
+    if (!p) return $("joinErr").textContent = "That code didn't work. It may have expired: make a new one on your other device.";
+    gotLinkPayload(p);
+  } catch (err) {
+    $("joinErr").textContent = err.message === "offline" ? "Couldn't connect. Check your internet connection." : "Something went wrong (" + err.message + ").";
+  } finally { $("codeGo").disabled = false; }
+});
+$("linkPwCancel").onclick = () => { gotLink = null; $("linkPwDlg").close(); };
+$("linkPwForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = $("linkPw").value; $("linkPwErr").textContent = "Unlocking…"; $("linkPwGo").disabled = true;
+  try {
+    let sync;
+    try { sync = await openLinkPayload(pw, gotLink); }
+    catch (err) { return $("linkPwErr").textContent = err.message === "expired" ? "This code has expired. Make a new one on your other device." : "That vault password didn't work."; }
+    $("linkPwErr").textContent = "Getting your logins…";
+    let remote;
+    try { remote = (await syncAdapter(sync).read())?.blob; }
+    catch (err) { return $("linkPwErr").textContent = err.message === "offline" ? "Couldn't connect. Check your internet connection." : "Couldn't get your vault (" + err.message + ")."; }
+    if (!remote || remote.app !== "myvault") return $("linkPwErr").textContent = "No synced vault found yet. On your other device, tap Sync now, then try again.";
+    let s; try { s = await decryptVault(pw, remote); } catch { return $("linkPwErr").textContent = "That vault password didn't open the synced vault. If you changed it recently, use the new one."; }
+    if (store.get() && !(await confirmBox("Replace this device's vault?", "This device already has a vault. It will be replaced by your synced vault.", "Replace"))) return;
+    await store.set(remote);
+    session = s; if (!Array.isArray(session.data.entries)) session.data.entries = [];
+    pendingJoin = sync; gotLink = null; $("linkPw").value = "";
+    $("linkPwDlg").close();
+    await openVault();
+    const n = session.data.entries.length;
+    $("linkedText").textContent = `${n} login${n === 1 ? "" : "s"} synced. Both devices stay in sync from now on.`;
+    $("linkedDlg").showModal(); haptic(30);
+  } finally { $("linkPwGo").disabled = false; }
+});
+$("linkedDone").onclick = () => $("linkedDlg").close();
+
+// Advanced: join with a GitHub sync code.
+$("ghJoinBtn").onclick = () => { $("joinDlg").close(); $("ghJoinForm").reset(); $("ghJoinErr").textContent = ""; $("ghJoinDlg").showModal(); };
+$("ghJoinCancel").onclick = () => $("ghJoinDlg").close();
+$("ghJoinForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const token = $("joinToken").value.trim(); $("ghJoinErr").textContent = "Looking for your vault…"; $("joinGo").disabled = true;
   try {
     const gistId = await gist.find(token);
     const blob = gistId && await gist.read(token, gistId);
-    if (!blob || blob.app !== "myvault") { $("joinErr").textContent = "No synced vault found for this code. Turn on sync on your other device first."; return; }
+    if (!blob || blob.app !== "myvault") { $("ghJoinErr").textContent = "No synced vault found for this code. Turn on sync on your other device first."; return; }
     await store.set(blob);
-    $("joinDlg").close(); lock(); pendingJoinToken = { token, gistId };
+    $("ghJoinDlg").close(); lock(); pendingJoin = { token, gistId };
     toast("Found it. Unlock with your vault password.");
   } catch (err) {
-    $("joinErr").textContent = err.message === "auth" ? "GitHub didn't accept that code." :
+    $("ghJoinErr").textContent = err.message === "auth" ? "GitHub didn't accept that code." :
       err.message === "offline" ? "Couldn't reach GitHub. Check your internet connection." : "Something went wrong (" + err.message + ").";
   } finally { $("joinGo").disabled = false; }
 });
+// Opened from a phone camera app: https://…/nandnest/#link=NN1.…
+{ const p = parseLinkPayload(location.hash); if (p && location.hash.includes("link=")) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => gotLinkPayload(p), 600); } }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && session) syncNow(); });
 window.addEventListener("online", () => { if (session) syncNow(); });
 
@@ -1281,7 +1409,7 @@ $("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(startTour, 260);
     if (dy >= T) {
       busy = true; ind.classList.add("spin"); ind.style.transform = `translate(-50%, ${T / 2 - 8}px)`;
       list.style.transition = "transform .25s ease-out"; list.style.transform = `translateY(${T}px)`;
-      freshLines(); if (session) { render(); if (session.data.sync?.token) syncNow(); }
+      freshLines(); if (session) { render(); if (syncIsOn(session.data)) syncNow(); }
       setTimeout(() => { back(); ind.classList.remove("spin", "ready"); ind.style.transform = "translate(-50%, -46px) scale(.55)"; ind.style.opacity = "0"; setTimeout(() => { ind.classList.remove("on"); busy = false; }, 260); }, 750);
     } else { back(); ind.style.transform = "translate(-50%, -46px) scale(.55)"; ind.style.opacity = "0"; ind.classList.remove("ready"); setTimeout(() => ind.classList.remove("on"), 260); }
   };

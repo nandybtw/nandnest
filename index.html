@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src https://*.workers.dev https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#800404">
 <title>NandNest</title>
@@ -171,11 +171,14 @@
       <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b><small>NandNest also locks itself after 5 minutes</small></button>
     </div>
     <div id="syncPanel" class="mpanel hidden" data-title="Sync between devices">
+      <div class="syncstate"><span>Sync</span><b id="syncStateVal">Off</b></div>
       <p class="muted" id="syncInfo"></p>
-      <div class="row wrapflex">
-        <button type="button" class="primary" id="syncSetupBtn">Set up sync</button>
+      <div class="synccol">
+        <button type="button" class="primary" id="syncSetupBtn">Turn on sync</button>
+        <button type="button" class="primary" id="linkBtn">Link a new device</button>
         <button type="button" id="syncNowBtn">Sync now</button>
         <button type="button" class="danger" id="syncOffBtn">Turn off sync on this device</button>
+        <button type="button" class="linkish" id="ghSetupBtn">Use GitHub instead (advanced)</button>
       </div>
     </div>
     <div id="afSection" class="mpanel hidden" data-title="Autofill in apps">
@@ -291,8 +294,8 @@
 <!-- Sync setup (this device already has a vault) -->
 <dialog id="syncDlg">
   <form id="syncForm" class="card" method="dialog" autocomplete="off">
-    <h2>Set up sync</h2>
-    <p class="muted">Sync keeps an encrypted copy of your vault in a private spot in your GitHub account (a "secret gist"). It is locked with your vault password, so GitHub can't read it.</p>
+    <h2>Sync with GitHub (advanced)</h2>
+    <p class="muted">For people who prefer their own GitHub account. This keeps an encrypted copy of your vault in a private spot in your GitHub account (a "secret gist"). It is locked with your vault password, so GitHub can't read it.</p>
     <ol class="muted" style="padding-left:20px">
       <li>Open <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">this GitHub page</a> (sign in if asked).</li>
       <li>Set Expiration to "No expiration" or a year. Only the "gist" box should be ticked.</li>
@@ -308,16 +311,72 @@
   </form>
 </dialog>
 
-<!-- Join from sync (new device) -->
+<!-- Link a new device (shown on the device that already syncs) -->
+<dialog id="linkDlg">
+  <div class="card linkcard">
+    <h2>Scan this on your new device</h2>
+    <div class="qrbox" id="qrBox"></div>
+    <p class="muted center-t" style="margin:12px 0 2px">Or type this code:</p>
+    <div class="paircode" id="pairCode">···-···</div>
+    <p class="muted center-t" id="linkInfo">Expires in 2 minutes. Only show it to your own devices.</p>
+    <p class="muted small-note center-t">On the new device, open NandNest and tap <b>Get my vault from sync</b>.</p>
+    <button type="button" class="primary hidden" id="linkAgain" style="width:100%">Make a new code</button>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" id="linkDone">Done</button></div>
+  </div>
+</dialog>
+
+<!-- Get my vault from sync (new device): scan the QR or type the code -->
 <dialog id="joinDlg">
-  <form id="joinForm" class="card" method="dialog" autocomplete="off">
+  <div class="card joincard">
     <h2>Get my vault from sync</h2>
-    <p class="muted">Paste the same GitHub sync code you used on your other device. (Lost it? Make a new one at <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=My%20Vault%20sync" target="_blank" rel="noopener">GitHub</a> with only "gist" ticked.)</p>
+    <div class="scanbox" id="scanBox"><video id="scanVideo" playsinline muted></video><div class="scanframe"></div></div>
+    <p class="muted center-t" id="scanInfo">Point your camera at the QR code on your other device.</p>
+    <form id="codeForm" class="hidden" autocomplete="off">
+      <p class="muted">On your other device, open <b>Menu → Sync between devices → Link a new device</b>, then type the code it shows.</p>
+      <label for="codeIn">Code</label>
+      <input id="codeIn" class="codein" placeholder="7Q2-K9X" autocapitalize="characters" spellcheck="false" maxlength="9" required>
+      <button type="submit" class="primary" id="codeGo" style="width:100%;margin-top:6px">Next</button>
+    </form>
+    <div class="error" id="joinErr"></div>
+    <button type="button" id="typeCodeBtn" style="width:100%;margin-top:6px">Type the code instead</button>
+    <button type="button" class="linkish" id="ghJoinBtn">Use a GitHub sync code (advanced)</button>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" id="joinCancel">Cancel</button></div>
+  </div>
+</dialog>
+
+<!-- Linked: unlock with the vault password -->
+<dialog id="linkPwDlg">
+  <form id="linkPwForm" class="card" method="dialog" autocomplete="off">
+    <h2>Unlock your vault</h2>
+    <p class="muted">Linked! Now enter your vault password to open your logins.</p>
+    <label for="linkPw">Vault password</label>
+    <input id="linkPw" type="password" autocomplete="current-password" required>
+    <div class="error" id="linkPwErr"></div>
+    <button type="submit" class="primary" id="linkPwGo" style="width:100%;margin-top:6px">Unlock</button>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" id="linkPwCancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<!-- Linked: done -->
+<dialog id="linkedDlg">
+  <div class="card center-t">
+    <div class="bigcheck" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg></div>
+    <h2 id="linkedTitle">All synced</h2>
+    <p class="muted" id="linkedText"></p>
+    <button type="button" class="primary" id="linkedDone" style="width:100%;margin-top:8px">Done</button>
+  </div>
+</dialog>
+
+<!-- Join with a GitHub sync code (advanced, older setups) -->
+<dialog id="ghJoinDlg">
+  <form id="ghJoinForm" class="card" method="dialog" autocomplete="off">
+    <h2>Use a GitHub sync code</h2>
+    <p class="muted">Paste the same GitHub sync code you used on your other device. (Lost it? Make a new one at <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=NandNest%20sync" target="_blank" rel="noopener">GitHub</a> with only "gist" ticked.)</p>
     <label for="joinToken">GitHub sync code</label>
     <input id="joinToken" required placeholder="ghp_..." autocapitalize="off" spellcheck="false">
-    <div class="error" id="joinErr"></div>
+    <div class="error" id="ghJoinErr"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px">
-      <button type="button" id="joinCancel">Cancel</button>
+      <button type="button" id="ghJoinCancel">Cancel</button>
       <button type="submit" class="primary" id="joinGo">Get vault</button>
     </div>
   </form>
@@ -387,6 +446,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="core.js"></script>
+<script src="lib/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

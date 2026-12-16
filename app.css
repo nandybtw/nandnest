@@ -451,3 +451,28 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 /* unlock line: softer, with room around it */
 .unlockline.funline { margin: 8px auto 20px; max-width: 30ch; font-weight: 500 !important; font-size: .92rem; line-height: 1.4; color: rgba(128,4,4,.75); }
 :root[data-theme="dark"] .unlockline.funline { color: rgba(227,191,79,.78); }
+
+/* ---------- Easy sync: Turn on sync, Link a new device (QR + code), Get my vault from sync ---------- */
+.center-t { text-align: center; }
+.syncstate { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--soft, rgba(128,4,4,.05)); border: 1px solid var(--line); margin-bottom: 4px; }
+.syncstate b { font-weight: 600; color: var(--muted); }
+.syncstate b[data-state="on"] { color: var(--ok); }
+.syncstate b[data-state="error"] { color: var(--danger); }
+.synccol { display: grid; gap: 10px; margin-top: 12px; }
+.synccol button.linkish { margin-top: 2px; }
+.linkcard, .joincard { max-width: 380px; margin: 0 auto; }
+.qrbox { width: min(240px, 70vw); aspect-ratio: 1; margin: 6px auto 0; padding: 10px; background: #fff; border: 2px solid var(--gold); border-radius: 16px; display: grid; place-items: center; transition: opacity .3s, filter .3s; }
+.qrbox svg { width: 100%; height: 100%; display: block; stroke: none; }
+.qrbox.expired { opacity: .25; filter: blur(3px); }
+.qrwait { color: #7b6466; font-size: .9rem; text-align: center; padding: 10px; }
+.paircode { text-align: center; font: 700 1.9rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; color: var(--accent); margin: 2px 0 6px; user-select: all; }
+:root[data-theme="dark"] .paircode { color: #e3bf4f; }
+.scanbox { position: relative; width: 100%; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: linear-gradient(160deg, #2a2a2a, #0d0d0d); }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scanframe { position: absolute; inset: 20%; border: 3px solid var(--gold); border-radius: 16px; box-shadow: 0 0 0 999px rgba(0,0,0,.25); animation: scanpulse 1.8s ease-in-out infinite; }
+@keyframes scanpulse { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .scanframe { animation: none; } }
+.codein { text-align: center; font: 700 1.5rem/1.2 ui-monospace, Menlo, Consolas, monospace !important; letter-spacing: .14em; text-transform: uppercase; }
+.bigcheck { width: 72px; height: 72px; margin: 4px auto 12px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(31,138,76,.35); animation: popin .45s cubic-bezier(.2,1.4,.4,1); }
+.bigcheck svg { width: 40px; height: 40px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes popin { from { transform: scale(.4); opacity: 0; } }
