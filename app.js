@@ -118,7 +118,7 @@ async function openVault() {
   }
   if (IS_EXT) await extOpened();
   if (IS_ANDROID) await androidOpened();
-  show("vaultView"); render(); bumpLock(); haptic(20);
+  show("vaultView"); render(); bumpLock(); haptic(20); scheduleNestBubble();
   if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
   setSyncBadge(syncIsOn(session.data) ? "idle" : "off");
   syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
@@ -1352,16 +1352,34 @@ const NEST_LINES = [
   const img = document.querySelector("#vaultView .top h1 .mini"); if (!img) return;
   const wrap = document.createElement("span"); wrap.className = "logohold"; img.replaceWith(wrap); wrap.appendChild(img);
   img.draggable = false; wrap.addEventListener("contextmenu", e => e.preventDefault());
+  const h1 = wrap.closest("h1"); h1.classList.add("holdable"); h1.addEventListener("contextmenu", e => e.preventDefault());
   const HOLD = 2000; let t = null;
   const cancel = () => { clearTimeout(t); t = null; wrap.classList.remove("holding"); };
-  wrap.addEventListener("pointerdown", e => {
-    if (e.button > 0) return; cancel(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
+  h1.addEventListener("pointerdown", e => {
+    if (e.button > 0) return; cancel(); hideNestBubble(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
     t = setTimeout(() => { cancel(); haptic(40); openNest(); }, HOLD);
   });
-  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => wrap.addEventListener(ev, cancel));
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => h1.addEventListener(ev, cancel));
 })();
+// A comic bubble now and then, so people discover the secret: once a day, until they find it.
+const NEST_BUBBLES = ["Bored? Hold me for a game! 🥚", "Psst… hold me for 2 seconds 👀", "Hold me. I've got a secret 🤫"];
+let bubbleTimer = null;
+function hideNestBubble() { const b = document.querySelector(".nestbubble"); if (b) { b.classList.add("out"); setTimeout(() => b.remove(), 250); } document.querySelector(".logohold")?.classList.remove("wiggle"); }
+function scheduleNestBubble() {
+  clearTimeout(bubbleTimer);
+  try { if (localStorage.getItem("nandnest.nestfound") || localStorage.getItem("nandnest.bubble") === new Date().toDateString()) return; } catch { return; }
+  bubbleTimer = setTimeout(() => {
+    if (!session || $("vaultView").classList.contains("hidden") || document.querySelector("dialog[open], .tour, .nestbubble") || window.scrollY > 40) return scheduleNestBubble();
+    try { localStorage.setItem("nandnest.bubble", new Date().toDateString()); } catch {}
+    const h1 = document.querySelector("#vaultView .top h1"), b = document.createElement("div");
+    b.className = "nestbubble"; b.textContent = pick(NEST_BUBBLES); b.onclick = hideNestBubble;
+    h1.appendChild(b); document.querySelector(".logohold")?.classList.add("wiggle"); haptic(8);
+    setTimeout(hideNestBubble, 6500);
+  }, window.NN_BUBBLE_MS || 15000);
+}
 function openNest() {
   if (!session) return;
+  try { localStorage.setItem("nandnest.nestfound", "1"); } catch {}
   const es = session.data.entries, h = healthReport(), now = Date.now();
   const first = Math.min(now, ...es.map(x => Date.parse(x.created || "") || now));
   const days = Math.max(1, Math.ceil((now - first) / 864e5));
