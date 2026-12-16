@@ -1405,6 +1405,32 @@ const GAME_OVER_LINES = [
   "Gravity: 1. You: not yet.",
 ];
 const GAME_BEST_KEY = "nandnest.eggbest";
+// 8-bit style sounds made on the fly (no sound files): square and triangle waves, like old consoles.
+const sfx = (() => {
+  let ac = null, muted = false;
+  try { muted = localStorage.getItem("nandnest.eggmute") === "1"; } catch {}
+  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch {} };
+  function tone(freq, at, dur, type = "square", vol = .08, slideTo) {
+    if (!ac || muted) return;
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+  }
+  const seq = (notes, type, gap = .08, vol) => notes.forEach((f, i) => tone(f, i * gap, gap * 1.1, type, vol));
+  return {
+    wake, get muted() { return muted; },
+    toggle() { muted = !muted; try { localStorage.setItem("nandnest.eggmute", muted ? "1" : "0"); } catch {} return muted; },
+    bounce(n) { tone(330 + Math.min(n, 40) * 8, 0, .09, "square", .06, 520 + Math.min(n, 40) * 8); },
+    key() { seq([988, 1319], "square", .07); },
+    lock() { seq([523, 659, 784, 1047, 1319], "square", .06); },
+    weak() { tone(220, 0, .35, "sawtooth", .07, 70); },
+    saved() { tone(300, 0, .3, "triangle", .12, 1200); seq([784, 1047], "square", .08, .05); },
+    over() { seq([523, 466, 392, 311, 233], "triangle", .14, .12); },
+    best() { seq([523, 659, 784, 1047, 784, 1047, 1319], "square", .09, .07); },
+    start() { seq([392, 523, 659], "square", .07, .06); },
+  };
+})();
 (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
@@ -1470,7 +1496,7 @@ const GAME_BEST_KEY = "nandnest.eggbest";
       if (e.vy > 0 && e.y + e.r >= n.y && e.y + e.r <= n.y + 26 && Math.abs(e.x - n.x) <= n.w / 2 + e.r * .6) {
         e.y = n.y - e.r; const off = (e.x - n.x) / (n.w / 2);
         e.vy = -(560 + Math.min(score, 30) * 9); e.vx = off * 260 + e.vx * .3;
-        score++; $("gScore").textContent = score; haptic(10);
+        score++; $("gScore").textContent = score; haptic(10); sfx.bounce(score);
         for (let k = 0; k < 8; k++) crumbs.push({ x: e.x + (Math.random() - .5) * 20, y: n.y, vx: (Math.random() - .5) * 160, vy: -Math.random() * 160, t: 1 });
         nest.base = Math.max(56, 92 - Math.floor(score / 15) * 6); if (shrinkT <= 0) nest.w = nest.base;
       }
@@ -1487,16 +1513,16 @@ const GAME_BEST_KEY = "nandnest.eggbest";
         const ky = k.y + Math.sin(k.ph) * 6, hit = k.type === "weak" ? Math.abs(e.x - k.x) < k.r + e.r * .6 && Math.abs(e.y - ky) < 13 + e.r * .8 : Math.hypot(e.x - k.x, e.y - ky) < k.r + e.r;
         if (!hit) continue;
         k.gone = true;
-        if (k.type === "key") { score += 3; pops.push({ text: "+3 🔑", x: k.x, y: ky, t: 1 }); haptic(15); }
-        else if (k.type === "lock") { score += 5; shield = true; pops.push({ text: "+5 Locked in! 🛡️", x: k.x, y: ky, t: 1.2 }); haptic(25); }
-        else { score = Math.max(0, score - 5); shrinkT = 4; pops.push({ text: `"${k.label}"? Weak! −5`, x: k.x, y: ky, t: 1.3, bad: true }); haptic(50); }
+        if (k.type === "key") { score += 3; pops.push({ text: "+3 🔑", x: k.x, y: ky, t: 1 }); haptic(15); sfx.key(); }
+        else if (k.type === "lock") { score += 5; shield = true; pops.push({ text: "+5 Locked in! 🛡️", x: k.x, y: ky, t: 1.2 }); haptic(25); sfx.lock(); }
+        else { score = Math.max(0, score - 5); shrinkT = 4; pops.push({ text: `"${k.label}"? Weak! −5`, x: k.x, y: ky, t: 1.3, bad: true }); haptic(50); sfx.weak(); }
         $("gScore").textContent = score;
         for (let j = 0; j < 10; j++) crumbs.push({ x: k.x, y: ky, vx: (Math.random() - .5) * 220, vy: (Math.random() - .5) * 220, t: 1 });
       }
       tokens = tokens.filter(k => !k.gone && k.x > -60 && k.x < W + 60);
       if (shrinkT > 0) { shrinkT -= dt; nest.w = shrinkT > 0 ? nest.base * .6 : nest.base; }
       if (e.y - e.r > H) {
-        if (shield) { shield = false; e.y = H - e.r; e.vy = -720; pops.push({ text: "Saved by a strong password!", x: W / 2, y: H - 60, t: 1.4 }); haptic(30); }
+        if (shield) { shield = false; e.y = H - e.r; e.vy = -720; pops.push({ text: "Saved by a strong password!", x: W / 2, y: H - 60, t: 1.4 }); haptic(30); sfx.saved(); }
         else over();
       }
     }
@@ -1508,11 +1534,11 @@ const GAME_BEST_KEY = "nandnest.eggbest";
   }
   function over() {
     state = "over"; haptic(60);
-    const nb = score > best; if (nb) { best = score; try { localStorage.setItem(GAME_BEST_KEY, String(best)); } catch {} }
+    const nb = score > best; (nb && score > 0 ? sfx.best : sfx.over)(); if (nb) { best = score; try { localStorage.setItem(GAME_BEST_KEY, String(best)); } catch {} }
     $("gBest").textContent = best;
     $("gMsg").textContent = (nb && score > 0 ? `New best: ${score}! ` : `Score: ${score}. `) + pick(GAME_OVER_LINES) + " Tap to play again.";
   }
-  function start() { reset(); state = "play"; $("gMsg").textContent = "Keep it up!"; }
+  function start() { sfx.wake(); sfx.start(); reset(); state = "play"; $("gMsg").textContent = "Keep it up!"; }
   const moveTo = (clientX) => { const r = cv.getBoundingClientRect(); nest.x = Math.max(nest.w / 2, Math.min(W - nest.w / 2, clientX - r.left)); };
   cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") start(); moveTo(e.clientX); });
   cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
@@ -1522,6 +1548,8 @@ const GAME_BEST_KEY = "nandnest.eggbest";
     requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = "Tap to start. Bounce the egg, grab 🔑 and 🔒, dodge weak passwords!"; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
   };
   $("gameClose").onclick = () => $("gameDlg").close();
+  const paintMute = () => { $("gMute").textContent = sfx.muted ? "🔇" : "🔊"; $("gMute").setAttribute("aria-label", sfx.muted ? "Sound off" : "Sound on"); };
+  $("gMute").onclick = () => { sfx.toggle(); sfx.wake(); paintMute(); if (!sfx.muted) sfx.key(); }; paintMute();
   $("gameDlg").addEventListener("close", () => { cancelAnimationFrame(raf); state = "ready"; setTimeout(() => { if (session && !$("nestDlg").open) $("nestDlg").showModal(); }, 50); });
 })();
 
