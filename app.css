@@ -477,3 +477,30 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .bigcheck { width: 72px; height: 72px; margin: 4px auto 12px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(31,138,76,.35); animation: popin .45s cubic-bezier(.2,1.4,.4,1); }
 .bigcheck svg { width: 40px; height: 40px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes popin { from { transform: scale(.4); opacity: 0; } }
+
+/* ---------- Secret nest: hold the header logo 2.5s ---------- */
+.logohold { position: relative; display: inline-block; vertical-align: -6px; margin-right: 8px; border-radius: 12px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.logohold .mini { margin-right: 0 !important; vertical-align: top !important; display: block; pointer-events: none; }
+.logohold::after { content: ""; position: absolute; inset: -5px; border-radius: 15px; padding: 3px; pointer-events: none;
+  background: conic-gradient(#f3d27a calc(var(--p, 0) * 1turn), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .15s; }
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+.logohold.holding::after { opacity: 1; animation: holdfill 2.5s linear forwards; }
+.logohold.holding .mini { transform: scale(.94); transition: transform 2.5s ease-in; }
+@keyframes holdfill { to { --p: 1; } }
+.nestcard { max-width: 380px; margin: 0 auto; }
+.nestpop { position: relative; width: 84px; height: 84px; margin: 6px auto 14px; }
+.nestpop img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 10px 30px rgba(128,4,4,.35), 0 0 0 3px #d4af37; }
+.nestpop.go img { animation: nestbounce .7s cubic-bezier(.2,1.5,.4,1); }
+@keyframes nestbounce { 0% { transform: scale(.3) rotate(-12deg); opacity: 0; } 60% { transform: scale(1.12) rotate(4deg); opacity: 1; } }
+.nestpop i { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--gold-shine); opacity: 0; }
+.nestpop.go i { animation: spark .9s ease-out .15s forwards; }
+.nestpop i:nth-child(2) { --a: 0deg; } .nestpop i:nth-child(3) { --a: 45deg; } .nestpop i:nth-child(4) { --a: 90deg; } .nestpop i:nth-child(5) { --a: 135deg; }
+.nestpop i:nth-child(6) { --a: 180deg; } .nestpop i:nth-child(7) { --a: 225deg; } .nestpop i:nth-child(8) { --a: 270deg; } .nestpop i:nth-child(9) { --a: 315deg; }
+@keyframes spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-70px) scale(.4); } }
+.neststats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.neststats div { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 12px 8px; }
+.neststats b { display: block; font-size: 1.6rem; line-height: 1.1; color: var(--accent); }
+:root[data-theme="dark"] .neststats b { color: #e3bf4f; }
+.neststats span { font-size: .82rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .nestpop.go img, .nestpop.go i { animation: none; } .logohold.holding .mini { transform: none; } }

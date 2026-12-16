@@ -1340,6 +1340,44 @@ function swipeable(el, x) {
   return wrap;
 }
 
+// ---------- secret: hold the header logo for 2.5 seconds for a little stats surprise ----------
+const NEST_LINES = [
+  "Look at you, holding on longer than most relationships.",
+  "Secret unlocked. Tell no one. Okay, tell one friend.",
+  "Your nest is cosier than your DMs.",
+  "Patience pays. So does a strong password.",
+  "Only the curious find this. You're one of them.",
+];
+(() => {
+  const img = document.querySelector("#vaultView .top h1 .mini"); if (!img) return;
+  const wrap = document.createElement("span"); wrap.className = "logohold"; img.replaceWith(wrap); wrap.appendChild(img);
+  img.draggable = false; wrap.addEventListener("contextmenu", e => e.preventDefault());
+  const HOLD = 2500; let t = null;
+  const cancel = () => { clearTimeout(t); t = null; wrap.classList.remove("holding"); };
+  wrap.addEventListener("pointerdown", e => {
+    if (e.button > 0) return; cancel(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
+    t = setTimeout(() => { cancel(); haptic(40); openNest(); }, HOLD);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => wrap.addEventListener(ev, cancel));
+})();
+function openNest() {
+  if (!session) return;
+  const es = session.data.entries, h = healthReport(), now = Date.now();
+  const first = Math.min(now, ...es.map(x => Date.parse(x.created || "") || now));
+  const days = Math.max(1, Math.ceil((now - first) / 864e5));
+  const stats = [
+    [es.length, es.length === 1 ? "login saved" : "logins saved"],
+    [h.total ? h.score + "/100" : "–", "health score"],
+    [es.filter(x => x.fav).length, "favourites"],
+    [days, days === 1 ? "day in the nest" : "days in the nest"],
+  ];
+  $("nestStats").replaceChildren(...stats.map(([n, l]) => { const d = document.createElement("div"), b = document.createElement("b"), sp = document.createElement("span"); b.textContent = n; sp.textContent = l; d.append(b, sp); return d; }));
+  $("nestLine").textContent = pick(NEST_LINES, $("nestLine").textContent);
+  const pop = document.querySelector(".nestpop"); pop.classList.remove("go"); void pop.offsetWidth; pop.classList.add("go");
+  $("nestDlg").showModal();
+}
+$("nestDone").onclick = () => $("nestDlg").close();
+
 // ---------- first-time tour: points at each thing where it lives ----------
 const TOUR_KEY = "nandnest.tour.v1";
 function startTour() {
