@@ -171,7 +171,7 @@ const gist = {
 
 // ---------- NandNest sync server (Cloudflare; see sync-server/) ----------
 // The server keeps only the encrypted vault, at a random id that only devices knowing its random secret can use.
-const NEST_URL = (typeof window !== "undefined" && window.NN_NEST_URL) || "https://nandnest-sync.REPLACE_ME.workers.dev";
+const NEST_URL = (typeof window !== "undefined" && window.NN_NEST_URL) || "https://nandnest-sync.nandnest.workers.dev";
 const b64u = (bytes) => b64.to(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64uFrom = (s) => b64.from(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
 async function nestFetch(path, opts = {}) {

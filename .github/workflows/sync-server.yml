@@ -18,11 +18,13 @@ jobs:
           T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$T" ] || [ -z "$A" ]; then echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first."; exit 1; fi
+          if [ -z "$T" ] || [ -z "$A" ]; then echo "::notice::No Cloudflare secrets in this repo, so nothing to deploy here. (The server is deployed from a laptop with wrangler.)"; echo "SKIP=1" >> "$GITHUB_ENV"; fi
       - uses: actions/setup-node@v5
+        if: env.SKIP != '1'
         with:
           node-version: "22"
       - name: Deploy
+        if: env.SKIP != '1'
         working-directory: sync-server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -32,7 +34,7 @@ jobs:
           npm install --no-audit --no-fund
           npx wrangler deploy 2>&1 | tee deploy.log
       - name: Report
-        if: always()
+        if: always() && env.SKIP != '1'
         working-directory: sync-server
         run: |
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
