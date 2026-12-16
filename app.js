@@ -1437,7 +1437,7 @@ const sfx = (() => {
 (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
-  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
+  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, lifeIn = 15, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
   const WEAK = ["123456", "password", "qwerty", "iloveyou", "abc123", "111111", "admin"];
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const logo = new Image(); logo.src = "icon-192.png"; // the NandNest logo is the "energy": catch it for an extra life
@@ -1450,7 +1450,7 @@ const sfx = (() => {
   function reset() {
     egg = { x: W / 2, y: H * 0.25, vx: (Math.random() < .5 ? -1 : 1) * 90, vy: 0, r: 18, spin: 0 };
     nest = { x: W / 2, w: 92, base: 92, h: 18, y: H - 34 };
-    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
+    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; lifeIn = 15; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
   }
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   function burst(n) {
@@ -1527,10 +1527,12 @@ const sfx = (() => {
         nest.base = Math.max(56, 92 - Math.floor(score / 15) * 6); if (shrinkT <= 0) nest.w = nest.base;
       }
       // spawn and move floating things
-      spawnIn -= dt;
+      spawnIn -= dt; lifeIn -= dt;
+      // the NandNest logo (extra life) floats in once every 15 seconds
+      if (lifeIn <= 0) { lifeIn = 15; const from = Math.random() < .5 ? -1 : 1; tokens.push({ type: "logo", x: from < 0 ? -30 : W + 30, y: 60 + Math.random() * (H * .35), vx: -from * (55 + Math.random() * 25), r: 20, ph: 0 }); }
       if (spawnIn <= 0 && tokens.length < 3) {
         const r = Math.random(), from = Math.random() < .5 ? -1 : 1;
-        const type = r < .55 ? "key" : r < (lives < MAX_LIVES ? .67 : .6) ? "logo" : "weak";
+        const type = r < .6 ? "key" : "weak";
         tokens.push({ type, label: WEAK[Math.floor(Math.random() * WEAK.length)], x: from < 0 ? -30 : W + 30, y: 50 + Math.random() * (H * .45), vx: -from * (40 + Math.random() * 40 + score * 1.5), r: 16, ph: Math.random() * 6 });
         spawnIn = Math.max(.9, 2.4 - score * .03) + Math.random();
       }
