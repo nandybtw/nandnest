@@ -1405,6 +1405,8 @@ const GAME_OVER_LINES = [
   "Gravity: 1. You: not yet.",
 ];
 const GAME_BEST_KEY = "nandnest.eggbest";
+const SAVE_LINES = ["NandNest to the rescue! 🦸", "Saved! That's what we're here for.", "Not today, hackers. Extra life used!", "Caught you. NandNest never drops you."];
+const BEST_LINES = ["Legend behaviour. Your passwords salute you.", "Who taught you to fly like that?", "The nest is proud. So are we.", "Certified egg whisperer.", "Okay show-off, we see you. 😎"];
 // 8-bit style sounds made on the fly (no sound files): square and triangle waves, like old consoles.
 const sfx = (() => {
   let ac = null, muted = false;
@@ -1429,14 +1431,18 @@ const sfx = (() => {
     over() { seq([523, 466, 392, 311, 233], "triangle", .14, .12); },
     best() { seq([523, 659, 784, 1047, 784, 1047, 1319], "square", .09, .07); },
     start() { seq([392, 523, 659], "square", .07, .06); },
+    fix() { tone(660, 0, .12, "square", .06, 1320); },
   };
 })();
 (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
-  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, shield = false, shrinkT = 0;
+  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
   const WEAK = ["123456", "password", "qwerty", "iloveyou", "abc123", "111111", "admin"];
   const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const logo = new Image(); logo.src = "icon-192.png"; // the NandNest logo is the "energy": catch it for an extra life
+  const MAX_LIVES = 3;
+  const paintLives = () => { $("gLives").textContent = ""; for (let k = 0; k < lives; k++) { const i = new Image(); i.src = "icon-192.png"; i.alt = ""; $("gLives").append(i); } $("gLives").setAttribute("aria-label", lives + " extra " + (lives === 1 ? "life" : "lives")); };
   function size() {
     const r = cv.getBoundingClientRect(); W = r.width || 340; H = r.height || 460;
     cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1444,9 +1450,13 @@ const sfx = (() => {
   function reset() {
     egg = { x: W / 2, y: H * 0.25, vx: (Math.random() < .5 ? -1 : 1) * 90, vy: 0, r: 18, spin: 0 };
     nest = { x: W / 2, w: 92, base: 92, h: 18, y: H - 34 };
-    score = 0; crumbs = []; tokens = []; pops = []; spawnIn = 1.5; shield = false; shrinkT = 0; $("gScore").textContent = "0";
+    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
   }
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function burst(n) {
+    const cols = ["#d4af37", "#f3d27a", "#800404", "#b3262b", "#fbf3ea", "#1f8a4c"];
+    for (let k = 0; k < n; k++) confetti.push({ x: W / 2 + (Math.random() - .5) * 60, y: H * .35, vx: (Math.random() - .5) * 520, vy: -200 - Math.random() * 420, r: 3 + Math.random() * 4, c: cols[k % cols.length], a: Math.random() * 6, va: (Math.random() - .5) * 12, t: 2.2 + Math.random() });
+  }
   function draw() {
     const dark = document.documentElement.dataset.theme === "dark";
     cx.clearRect(0, 0, W, H);
@@ -1462,13 +1472,29 @@ const sfx = (() => {
         cx.beginPath(); cx.roundRect(k.x - w / 2, y - 13, w, 26, 13); cx.fill(); cx.stroke();
         cx.fillStyle = "#d63a2f"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(k.label, k.x, y + 1);
         k.r = w / 2;
+      } else if (k.type === "logo") {
+        // glowing, gently pulsing NandNest logo with a gold energy ring
+        const s = 34 + Math.sin(k.ph * 2) * 3;
+        cx.save(); cx.shadowColor = "rgba(243,210,122,.95)"; cx.shadowBlur = 18 + Math.sin(k.ph * 2) * 6;
+        cx.strokeStyle = "#f3d27a"; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(k.x, y, s / 2 + 5, 0, 7); cx.stroke();
+        cx.beginPath(); cx.roundRect(k.x - s / 2, y - s / 2, s, s, 8); cx.clip();
+        if (logo.complete && logo.naturalWidth) cx.drawImage(logo, k.x - s / 2, y - s / 2, s, s); else { cx.fillStyle = "#800404"; cx.fill(); }
+        cx.restore(); k.r = 20;
       } else {
         cx.font = "26px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle";
-        cx.shadowColor = "rgba(212,175,55,.8)"; cx.shadowBlur = 12; cx.fillText(k.type === "key" ? "🔑" : "🔒", k.x, y); cx.shadowBlur = 0;
+        cx.shadowColor = "rgba(212,175,55,.8)"; cx.shadowBlur = 12; cx.fillText("🔑", k.x, y); cx.shadowBlur = 0;
       }
     }
     for (const q of pops) { cx.globalAlpha = Math.max(0, q.t); cx.font = "800 15px system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = q.bad ? "#d63a2f" : (dark ? "#f3d27a" : "#800404"); cx.fillText(q.text, q.x, q.y); }
     cx.globalAlpha = 1;
+    for (const c of confetti) { cx.save(); cx.globalAlpha = Math.min(1, c.t); cx.translate(c.x, c.y); cx.rotate(c.a); cx.fillStyle = c.c; cx.fillRect(-c.r, -c.r / 2, c.r * 2, c.r); cx.restore(); }
+    if (party > 0 && state === "over") {
+      const sc = 1 + Math.max(0, party - 2.6) * 1.5;
+      cx.save(); cx.translate(W / 2, H * .3); cx.scale(sc, sc); cx.rotate(-.05); cx.textAlign = "center"; cx.textBaseline = "middle";
+      cx.fillStyle = "#800404"; cx.beginPath(); cx.roundRect(-128, -44, 256, 88, 20); cx.fill(); cx.strokeStyle = "#d4af37"; cx.lineWidth = 4; cx.stroke();
+      cx.fillStyle = "#f3d27a"; cx.font = "900 26px system-ui, sans-serif"; cx.fillText("NEW HIGH SCORE!", 0, -12);
+      cx.fillStyle = "#fff"; cx.font = "800 22px system-ui, sans-serif"; cx.fillText("🏆 " + score, 0, 20); cx.restore();
+    }
     // nest: a woven bowl in burgundy with a gold rim
     const n = nest, x0 = n.x - n.w / 2;
     cx.fillStyle = dark ? "#8a1419" : "#800404";
@@ -1477,7 +1503,7 @@ const sfx = (() => {
     cx.beginPath(); cx.moveTo(x0 - 2, n.y); cx.lineTo(x0 + n.w + 2, n.y); cx.stroke();
     cx.strokeStyle = "rgba(243,210,122,.55)"; cx.lineWidth = 1.5;
     for (let k = 1; k < 4; k++) { cx.beginPath(); cx.moveTo(x0 + k * 8, n.y + 3); cx.quadraticCurveTo(n.x, n.y + n.h * (0.5 + k * 0.4), x0 + n.w - k * 8, n.y + 3); cx.stroke(); }
-    if (shield) { cx.strokeStyle = "rgba(243,210,122,.9)"; cx.lineWidth = 3; cx.setLineDash([5, 4]); cx.beginPath(); cx.arc(egg.x, egg.y, egg.r + 8, 0, 7); cx.stroke(); cx.setLineDash([]); }
+    if (lives > 0) { cx.strokeStyle = "rgba(243,210,122,.9)"; cx.lineWidth = 3; cx.setLineDash([5, 4]); cx.beginPath(); cx.arc(egg.x, egg.y, egg.r + 8, 0, 7); cx.stroke(); cx.setLineDash([]); }
     // egg: golden with a shine
     const e = egg; cx.save(); cx.translate(e.x, e.y); cx.rotate(e.spin);
     const g = cx.createLinearGradient(-e.r, -e.r, e.r, e.r); g.addColorStop(0, "#f3d27a"); g.addColorStop(.5, "#d4af37"); g.addColorStop(1, "#a8801f");
@@ -1504,7 +1530,7 @@ const sfx = (() => {
       spawnIn -= dt;
       if (spawnIn <= 0 && tokens.length < 3) {
         const r = Math.random(), from = Math.random() < .5 ? -1 : 1;
-        const type = r < .5 ? "key" : r < .62 ? "lock" : "weak";
+        const type = r < .55 ? "key" : r < (lives < MAX_LIVES ? .67 : .6) ? "logo" : "weak";
         tokens.push({ type, label: WEAK[Math.floor(Math.random() * WEAK.length)], x: from < 0 ? -30 : W + 30, y: 50 + Math.random() * (H * .45), vx: -from * (40 + Math.random() * 40 + score * 1.5), r: 16, ph: Math.random() * 6 });
         spawnIn = Math.max(.9, 2.4 - score * .03) + Math.random();
       }
@@ -1514,7 +1540,11 @@ const sfx = (() => {
         if (!hit) continue;
         k.gone = true;
         if (k.type === "key") { score += 3; pops.push({ text: "+3 🔑", x: k.x, y: ky, t: 1 }); haptic(15); sfx.key(); }
-        else if (k.type === "lock") { score += 5; shield = true; pops.push({ text: "+5 Locked in! 🛡️", x: k.x, y: ky, t: 1.2 }); haptic(25); sfx.lock(); }
+        else if (k.type === "logo") {
+          score += 5; const full = lives >= MAX_LIVES; if (!full) lives++; paintLives();
+          pops.push({ text: full ? "⚡ Fully charged! +5" : "⚡ Extra life! +5", x: Math.max(110, Math.min(W - 110, k.x)), y: ky, t: 1.4 }); haptic(25); sfx.lock();
+          for (let j = 0; j < 16; j++) crumbs.push({ x: k.x, y: ky, vx: (Math.random() - .5) * 320, vy: (Math.random() - .5) * 320, t: 1.2 });
+        }
         else { score = Math.max(0, score - 5); shrinkT = 4; pops.push({ text: `"${k.label}"? Weak! −5`, x: k.x, y: ky, t: 1.3, bad: true }); haptic(50); sfx.weak(); }
         $("gScore").textContent = score;
         for (let j = 0; j < 10; j++) crumbs.push({ x: k.x, y: ky, vx: (Math.random() - .5) * 220, vy: (Math.random() - .5) * 220, t: 1 });
@@ -1522,12 +1552,15 @@ const sfx = (() => {
       tokens = tokens.filter(k => !k.gone && k.x > -60 && k.x < W + 60);
       if (shrinkT > 0) { shrinkT -= dt; nest.w = shrinkT > 0 ? nest.base * .6 : nest.base; }
       if (e.y - e.r > H) {
-        if (shield) { shield = false; e.y = H - e.r; e.vy = -720; pops.push({ text: "Saved by a strong password!", x: W / 2, y: H - 60, t: 1.4 }); haptic(30); sfx.saved(); }
+        if (lives > 0) { lives--; paintLives(); e.y = H - e.r; e.vy = -720; pops.push({ text: pick(SAVE_LINES), x: W / 2, y: H - 70, t: 1.5 }); haptic(30); sfx.saved(); }
         else over();
       }
     }
     for (const c of crumbs) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 500 * dt; c.t -= dt * 1.6; }
     for (const q of pops) { q.y -= 40 * dt; q.t -= dt; } pops = pops.filter(q => q.t > 0);
+    for (const c of confetti) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 600 * dt; c.vx *= .99; c.a += c.va * dt; c.t -= dt; } confetti = confetti.filter(c => c.t > 0 && c.y < H + 20);
+    if (party > 0) party -= dt;
+    if (state === "play" && !passed && startBest > 0 && score > startBest) { passed = true; burst(40); sfx.best(); pops.push({ text: "🏆 New best! Keep going!", x: W / 2, y: H * .45, t: 1.8 }); haptic(30); }
     crumbs = crumbs.filter(c => c.t > 0);
     draw();
     if ($("gameDlg").open) raf = requestAnimationFrame(step);
@@ -1536,16 +1569,27 @@ const sfx = (() => {
     state = "over"; haptic(60);
     const nb = score > best; (nb && score > 0 ? sfx.best : sfx.over)(); if (nb) { best = score; try { localStorage.setItem(GAME_BEST_KEY, String(best)); } catch {} }
     $("gBest").textContent = best;
-    $("gMsg").textContent = (nb && score > 0 ? `New best: ${score}! ` : `Score: ${score}. `) + pick(GAME_OVER_LINES) + " Tap to play again.";
+    if (nb && score > 0) { party = 3; burst(120); haptic(80); $("gMsg").textContent = `🎉 New high score: ${score}! ${pick(BEST_LINES)} Tap to play again.`; }
+    else $("gMsg").textContent = `Score: ${score}. ${pick(GAME_OVER_LINES)} Tap to play again.`;
   }
   function start() { sfx.wake(); sfx.start(); reset(); state = "play"; $("gMsg").textContent = "Keep it up!"; }
   const moveTo = (clientX) => { const r = cv.getBoundingClientRect(); nest.x = Math.max(nest.w / 2, Math.min(W - nest.w / 2, clientX - r.left)); };
-  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") start(); moveTo(e.clientX); });
+  // Tap a weak password to fix it: it turns into a key you can catch.
+  function fixWeak(clientX, clientY) {
+    const r = cv.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    const k = tokens.find(k => k.type === "weak" && Math.abs(x - k.x) < k.r + 14 && Math.abs(y - (k.y + Math.sin(k.ph) * 6)) < 28);
+    if (!k) return false;
+    k.type = "key"; k.r = 16; k.vx *= .6; score += 1; $("gScore").textContent = score;
+    pops.push({ text: "Fixed! +1 💪", x: k.x, y: k.y, t: 1 }); haptic(12); sfx.fix();
+    for (let j = 0; j < 8; j++) crumbs.push({ x: k.x, y: k.y, vx: (Math.random() - .5) * 200, vy: (Math.random() - .5) * 200, t: 1 });
+    return true;
+  }
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") return start(), moveTo(e.clientX); if (!fixWeak(e.clientX, e.clientY)) moveTo(e.clientX); });
   cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
   addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === "ArrowLeft") nest.x = Math.max(nest.w / 2, nest.x - 28); if (e.key === "ArrowRight") nest.x = Math.min(W - nest.w / 2, nest.x + 28); });
   $("gameBtn").onclick = () => {
     $("nestDlg").close(); $("gameDlg").showModal();
-    requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = "Tap to start. Bounce the egg, grab 🔑 and 🔒, dodge weak passwords!"; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
+    requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = "Tap to start. Bounce the egg into 🔑 keys. Catch the glowing NandNest logo for an extra life. Tap weak passwords to fix them. Tip: hit the egg with the nest's edge to steer it."; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
   };
   $("gameClose").onclick = () => $("gameDlg").close();
   const paintMute = () => { $("gMute").textContent = sfx.muted ? "🔇" : "🔊"; $("gMute").setAttribute("aria-label", sfx.muted ? "Sound off" : "Sound on"); };

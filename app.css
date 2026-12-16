@@ -523,3 +523,8 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 @keyframes wiggle { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-14deg) scale(1.08); } 30% { transform: rotate(11deg) scale(1.08); } 45% { transform: rotate(-7deg); } 60% { transform: rotate(4deg); } 75% { transform: rotate(0) translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .nestbubble, .nestbubble.out, .logohold.wiggle .mini { animation: none; } }
 .gmute { min-height: 32px; padding: 2px 8px; font-size: 1rem; border-radius: 10px; }
+#gMsg { min-height: 3.9em; margin: 4px 0 8px; display: flex; align-items: center; justify-content: center; }
+
+.glives { display: inline-flex; gap: 3px; align-items: center; }
+.glives img { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 6px rgba(212,175,55,.8); animation: lifepop .35s cubic-bezier(.3,1.6,.5,1); }
+@keyframes lifepop { from { transform: scale(0); } to { transform: scale(1); } }

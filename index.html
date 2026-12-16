@@ -382,9 +382,9 @@
 <!-- Secret mini game: Egg Bounce -->
 <dialog id="gameDlg">
   <div class="card gamecard">
-    <div class="row between"><b>Egg Bounce</b><span class="row" style="gap:6px"><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span><button type="button" class="small gmute" id="gMute" aria-label="Sound on">🔊</button></span></div>
+    <div class="row between"><b>Egg Bounce</b><span class="row" style="gap:6px"><span class="glives" id="gLives" aria-label="0 extra lives"></span><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span><button type="button" class="small gmute" id="gMute" aria-label="Sound on">🔊</button></span></div>
     <canvas id="gCanvas" width="340" height="460"></canvas>
-    <p class="funline center-t" id="gMsg">Tap to start. Bounce the egg, grab 🔑 and 🔒, dodge weak passwords!</p>
+    <p class="funline center-t" id="gMsg">Tap to start. Bounce the egg into 🔑 and 🔒. Tap weak passwords to fix them. Tip: hit the egg with the nest's edge to steer it.</p>
     <button type="button" id="gameClose" style="width:100%">Back to the nest</button>
   </div>
 </dialog>
