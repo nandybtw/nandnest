@@ -478,15 +478,15 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .bigcheck svg { width: 40px; height: 40px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes popin { from { transform: scale(.4); opacity: 0; } }
 
-/* ---------- Secret nest: hold the header logo 2.5s ---------- */
+/* ---------- Secret nest: hold the header logo 2s ---------- */
 .logohold { position: relative; display: inline-block; vertical-align: -6px; margin-right: 8px; border-radius: 12px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .logohold .mini { margin-right: 0 !important; vertical-align: top !important; display: block; pointer-events: none; }
 .logohold::after { content: ""; position: absolute; inset: -5px; border-radius: 15px; padding: 3px; pointer-events: none;
   background: conic-gradient(#f3d27a calc(var(--p, 0) * 1turn), transparent 0);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .15s; }
 @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
-.logohold.holding::after { opacity: 1; animation: holdfill 2.5s linear forwards; }
-.logohold.holding .mini { transform: scale(.94); transition: transform 2.5s ease-in; }
+.logohold.holding::after { opacity: 1; animation: holdfill 2s linear forwards; }
+.logohold.holding .mini { transform: scale(.94); transition: transform 2s ease-in; }
 @keyframes holdfill { to { --p: 1; } }
 .nestcard { max-width: 380px; margin: 0 auto; }
 .nestpop { position: relative; width: 84px; height: 84px; margin: 6px auto 14px; }
@@ -504,3 +504,7 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 :root[data-theme="dark"] .neststats b { color: #e3bf4f; }
 .neststats span { font-size: .82rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .nestpop.go img, .nestpop.go i { animation: none; } .logohold.holding .mini { transform: none; } }
+.gamecard { max-width: 380px; margin: 0 auto; }
+.gamescore { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+:root[data-theme="dark"] .gamescore { color: #e3bf4f; }
+#gCanvas { display: block; width: 100%; height: min(460px, 56vh); margin: 10px 0 6px; border-radius: 16px; background: linear-gradient(180deg, var(--soft), transparent); border: 1px solid var(--line); touch-action: none; cursor: pointer; }

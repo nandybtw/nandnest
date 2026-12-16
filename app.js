@@ -1282,7 +1282,7 @@ window.__vaultTest = { entryMatchesHost, baseDomain, applySave, healthReport: ()
     if (d.id === "kitDlg") return;
     let y0 = 0, x0 = 0, dy = 0, on = false, live = false;
     d.addEventListener("touchstart", e => {
-      if (innerWidth > 600 || e.touches.length !== 1 || e.target.closest("input, textarea, select")) { on = false; return; }
+      if (innerWidth > 600 || e.touches.length !== 1 || e.target.closest("input, textarea, select, canvas")) { on = false; return; }
       on = d.scrollTop <= 0; live = false; dy = 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
     }, { passive: true });
     d.addEventListener("touchmove", e => {
@@ -1340,7 +1340,7 @@ function swipeable(el, x) {
   return wrap;
 }
 
-// ---------- secret: hold the header logo for 2.5 seconds for a little stats surprise ----------
+// ---------- secret: hold the header logo for 2 seconds for a little stats surprise ----------
 const NEST_LINES = [
   "Look at you, holding on longer than most relationships.",
   "Secret unlocked. Tell no one. Okay, tell one friend.",
@@ -1352,7 +1352,7 @@ const NEST_LINES = [
   const img = document.querySelector("#vaultView .top h1 .mini"); if (!img) return;
   const wrap = document.createElement("span"); wrap.className = "logohold"; img.replaceWith(wrap); wrap.appendChild(img);
   img.draggable = false; wrap.addEventListener("contextmenu", e => e.preventDefault());
-  const HOLD = 2500; let t = null;
+  const HOLD = 2000; let t = null;
   const cancel = () => { clearTimeout(t); t = null; wrap.classList.remove("holding"); };
   wrap.addEventListener("pointerdown", e => {
     if (e.button > 0) return; cancel(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
@@ -1377,6 +1377,92 @@ function openNest() {
   $("nestDlg").showModal();
 }
 $("nestDone").onclick = () => $("nestDlg").close();
+
+// ---------- secret mini game: Egg Bounce (keep the golden egg in the air with your nest) ----------
+const GAME_OVER_LINES = [
+  "Scrambled. Try again?",
+  "The egg has left the nest. Emotionally too.",
+  "Even your passwords last longer than that. 😉",
+  "Omelette du fromage. One more go?",
+  "Gravity: 1. You: not yet.",
+];
+const GAME_BEST_KEY = "nandnest.eggbest";
+(() => {
+  const cv = $("gCanvas"), cx = cv.getContext("2d");
+  let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
+  let egg, nest, last = 0, crumbs = [];
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  function size() {
+    const r = cv.getBoundingClientRect(); W = r.width || 340; H = r.height || 460;
+    cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function reset() {
+    egg = { x: W / 2, y: H * 0.25, vx: (Math.random() < .5 ? -1 : 1) * 90, vy: 0, r: 18, spin: 0 };
+    nest = { x: W / 2, w: 92, h: 18, y: H - 34 };
+    score = 0; crumbs = []; $("gScore").textContent = "0";
+  }
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function draw() {
+    const dark = document.documentElement.dataset.theme === "dark";
+    cx.clearRect(0, 0, W, H);
+    // crumbs (little sparkles on each bounce)
+    for (const c of crumbs) { cx.globalAlpha = Math.max(0, c.t); cx.fillStyle = "#e3bf4f"; cx.beginPath(); cx.arc(c.x, c.y, 2.5, 0, 7); cx.fill(); }
+    cx.globalAlpha = 1;
+    // nest: a woven bowl in burgundy with a gold rim
+    const n = nest, x0 = n.x - n.w / 2;
+    cx.fillStyle = dark ? "#8a1419" : "#800404";
+    cx.beginPath(); cx.moveTo(x0, n.y); cx.quadraticCurveTo(n.x, n.y + n.h * 2.2, x0 + n.w, n.y); cx.closePath(); cx.fill();
+    cx.strokeStyle = "#d4af37"; cx.lineWidth = 3; cx.lineCap = "round";
+    cx.beginPath(); cx.moveTo(x0 - 2, n.y); cx.lineTo(x0 + n.w + 2, n.y); cx.stroke();
+    cx.strokeStyle = "rgba(243,210,122,.55)"; cx.lineWidth = 1.5;
+    for (let k = 1; k < 4; k++) { cx.beginPath(); cx.moveTo(x0 + k * 8, n.y + 3); cx.quadraticCurveTo(n.x, n.y + n.h * (0.5 + k * 0.4), x0 + n.w - k * 8, n.y + 3); cx.stroke(); }
+    // egg: golden with a shine
+    const e = egg; cx.save(); cx.translate(e.x, e.y); cx.rotate(e.spin);
+    const g = cx.createLinearGradient(-e.r, -e.r, e.r, e.r); g.addColorStop(0, "#f3d27a"); g.addColorStop(.5, "#d4af37"); g.addColorStop(1, "#a8801f");
+    cx.fillStyle = g; cx.beginPath(); cx.ellipse(0, 0, e.r * .82, e.r, 0, 0, 7); cx.fill();
+    cx.fillStyle = "rgba(255,255,255,.55)"; cx.beginPath(); cx.ellipse(-e.r * .3, -e.r * .4, e.r * .18, e.r * .3, -.4, 0, 7); cx.fill();
+    cx.restore();
+  }
+  function step(t) {
+    const dt = Math.min(0.033, (t - last) / 1000 || 0); last = t;
+    if (state === "play") {
+      const e = egg, speedUp = 1 + score * 0.04;
+      e.vy += 900 * speedUp * dt; e.x += e.vx * dt; e.y += e.vy * dt; e.spin = Math.max(-.5, Math.min(.5, e.vx / 600));
+      if (e.x < e.r) { e.x = e.r; e.vx = Math.abs(e.vx); } if (e.x > W - e.r) { e.x = W - e.r; e.vx = -Math.abs(e.vx); }
+      if (e.y < e.r) { e.y = e.r; e.vy = Math.abs(e.vy) * .5; }
+      const n = nest;
+      if (e.vy > 0 && e.y + e.r >= n.y && e.y + e.r <= n.y + 26 && Math.abs(e.x - n.x) <= n.w / 2 + e.r * .6) {
+        e.y = n.y - e.r; const off = (e.x - n.x) / (n.w / 2);
+        e.vy = -(560 + Math.min(score, 30) * 9); e.vx = off * 260 + e.vx * .3;
+        score++; $("gScore").textContent = score; haptic(10);
+        for (let k = 0; k < 8; k++) crumbs.push({ x: e.x + (Math.random() - .5) * 20, y: n.y, vx: (Math.random() - .5) * 160, vy: -Math.random() * 160, t: 1 });
+        if (score % 10 === 0) nest.w = Math.max(56, nest.w - 6);
+      }
+      if (e.y - e.r > H) over();
+    }
+    for (const c of crumbs) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 500 * dt; c.t -= dt * 1.6; }
+    crumbs = crumbs.filter(c => c.t > 0);
+    draw();
+    if ($("gameDlg").open) raf = requestAnimationFrame(step);
+  }
+  function over() {
+    state = "over"; haptic(60);
+    const nb = score > best; if (nb) { best = score; try { localStorage.setItem(GAME_BEST_KEY, String(best)); } catch {} }
+    $("gBest").textContent = best;
+    $("gMsg").textContent = (nb && score > 0 ? `New best: ${score}! ` : `Score: ${score}. `) + pick(GAME_OVER_LINES) + " Tap to play again.";
+  }
+  function start() { reset(); state = "play"; $("gMsg").textContent = "Keep it up!"; }
+  const moveTo = (clientX) => { const r = cv.getBoundingClientRect(); nest.x = Math.max(nest.w / 2, Math.min(W - nest.w / 2, clientX - r.left)); };
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") start(); moveTo(e.clientX); });
+  cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
+  addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === "ArrowLeft") nest.x = Math.max(nest.w / 2, nest.x - 28); if (e.key === "ArrowRight") nest.x = Math.min(W - nest.w / 2, nest.x + 28); });
+  $("gameBtn").onclick = () => {
+    $("nestDlg").close(); $("gameDlg").showModal();
+    requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = "Tap to start. Slide your finger to move the nest. Don't drop the egg!"; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
+  };
+  $("gameClose").onclick = () => $("gameDlg").close();
+  $("gameDlg").addEventListener("close", () => { cancelAnimationFrame(raf); state = "ready"; setTimeout(() => { if (session && !$("nestDlg").open) $("nestDlg").showModal(); }, 50); });
+})();
 
 // ---------- first-time tour: points at each thing where it lives ----------
 const TOUR_KEY = "nandnest.tour.v1";

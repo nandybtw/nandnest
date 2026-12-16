@@ -367,14 +367,25 @@
   </div>
 </dialog>
 
-<!-- Secret: hold the header logo for 2.5 seconds -->
+<!-- Secret: hold the header logo for 2 seconds -->
 <dialog id="nestDlg">
   <div class="card nestcard center-t">
     <div class="nestpop" aria-hidden="true"><img src="icon.svg" alt=""><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <h2>You found the secret nest</h2>
     <p class="funline" id="nestLine"></p>
     <div class="neststats" id="nestStats"></div>
-    <button type="button" class="primary" id="nestDone" style="width:100%;margin-top:14px">Close the nest</button>
+    <button type="button" class="primary" id="gameBtn" style="width:100%;margin-top:14px">Play Egg Bounce 🥚</button>
+    <button type="button" id="nestDone" style="width:100%;margin-top:8px">Close the nest</button>
+  </div>
+</dialog>
+
+<!-- Secret mini game: Egg Bounce -->
+<dialog id="gameDlg">
+  <div class="card gamecard">
+    <div class="row between"><b>Egg Bounce</b><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span></div>
+    <canvas id="gCanvas" width="340" height="460"></canvas>
+    <p class="funline center-t" id="gMsg">Tap to start. Slide your finger to move the nest. Don't drop the egg!</p>
+    <button type="button" id="gameClose" style="width:100%">Back to the nest</button>
   </div>
 </dialog>
 
