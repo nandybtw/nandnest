@@ -22,6 +22,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
 import androidx.core.view.ViewCompat
@@ -95,6 +96,14 @@ class MainActivity : FragmentActivity() {
         }
         root.setBackgroundColor(0xFF800404.toInt())
         setContentView(root)
+        // Back button: let the page close an open menu or sheet first; leave the app only when nothing is open.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("(window.nandnestBack && window.nandnestBack()) ? 1 : 0") { r ->
+                    if (r != "1") { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
+                }
+            }
+        })
         web.loadUrl("https://$ORIGIN_HOST/assets/index.html")
     }
 
@@ -138,7 +147,7 @@ class MainActivity : FragmentActivity() {
             cm.setPrimaryClip(clip)
             if (sensitive) main.postDelayed({
                 runCatching { if (cm.primaryClip?.getItemAt(0)?.text?.toString() == text) cm.clearPrimaryClip() }
-            }, 30_000)
+            }, 100_000)
         }
         @JavascriptInterface fun saveBackup(json: String) = main.post {
             pendingBackup = json

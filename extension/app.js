@@ -28,6 +28,11 @@ function paintStrength(el, pw) {
   const bits = estimateBits(pw), pct = Math.min(100, bits / 100 * 100);
   el.style.width = pct + "%";
   el.style.background = bits < 45 ? "var(--danger)" : bits < 70 ? "#d99a1e" : "var(--ok)";
+  if (el.id === "fStrength") { // a cheeky nudge under the login editor's meter
+    let n = $("weakLine"); if (!n) { n = document.createElement("p"); n.id = "weakLine"; n.className = "weakline funline"; el.parentElement.after(n); }
+    const lvl = !pw ? "" : bits < 45 ? "weak" : bits < 70 ? "okay" : bits < 100 ? "strong" : "great";
+    if (n.dataset.lvl !== lvl) { n.dataset.lvl = lvl; n.textContent = lvl ? pick(STRENGTH_LINES[lvl]) : ""; }
+  }
 }
 
 // ---------- state ----------
@@ -43,16 +48,21 @@ async function saveLocal() {
 async function persist() { await saveLocal(); scheduleSync(); }
 function show(view) {
   for (const v of ["setupView", "unlockView", "vaultView"]) $(v).classList.toggle("hidden", v !== view);
+  const sv = $(view); sv.classList.remove("enter"); void sv.offsetWidth; sv.classList.add("enter");
+  if (view === "unlockView" && $("unlockLine")) try { $("unlockLine").textContent = pick(UNLOCK_LINES, $("unlockLine").textContent); } catch {}
   const focus = { setupView: "setupPw", unlockView: "unlockPw", vaultView: null }[view];
   if (focus) setTimeout(() => $(focus).focus(), 50);
 }
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
-function confirmBox(title, text, yesLabel = "Yes") {
+function haptic(ms = 12) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} }
+function toast(msg) { const t = $("toast"); const [a, b] = String(msg).split("\n"); t.textContent = ""; const m = document.createElement("span"); m.className = "tmsg"; m.textContent = a; if (b) { const sm = document.createElement("small"); sm.textContent = b; m.appendChild(sm); } t.appendChild(m); t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
+function confirmBox(title, text, yesLabel = "Yes", noLabel = "Cancel") {
   return new Promise(res => {
-    $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmYes").textContent = yesLabel;
+    $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmYes").textContent = yesLabel; $("confirmNo").textContent = noLabel;
     const d = $("confirmDlg");
-    const done = (v) => { d.close(); $("confirmYes").onclick = $("confirmNo").onclick = null; res(v); };
+    let settled = false;
+    const done = (v) => { if (settled) return; settled = true; d.close(); $("confirmYes").onclick = $("confirmNo").onclick = null; res(v); };
     $("confirmYes").onclick = () => done(true); $("confirmNo").onclick = () => done(false);
+    d.addEventListener("close", () => done(false), { once: true });
     d.showModal();
   });
 }
@@ -69,7 +79,7 @@ function lock() {
   $("bioUnlockBtn").classList.toggle("hidden", !bioUsable());
   show(loadBlob() ? "unlockView" : "setupView");
 }
-function bumpLock() { if (!session) return; clearTimeout(lockTimer); lockTimer = setTimeout(() => { lock(); toast("Locked after 5 minutes idle"); }, AUTO_LOCK_MS); }
+function bumpLock() { if (!session) return; clearTimeout(lockTimer); lockTimer = setTimeout(() => { lock(); toast(pick(LOCK_LINES) + "\nLocked after 5 minutes idle"); }, AUTO_LOCK_MS); }
 ["pointerdown", "keydown", "scroll", "touchstart"].forEach(e => document.addEventListener(e, bumpLock, { passive: true }));
 
 $("setupPw").addEventListener("input", e => paintStrength($("setupStrength"), e.target.value));
@@ -78,17 +88,15 @@ $("setupForm").addEventListener("submit", async (e) => {
   const a = $("setupPw").value, b = $("setupPw2").value;
   if (a.length < 12) return $("setupErr").textContent = "Use at least 12 characters.";
   if (a !== b) return $("setupErr").textContent = "The two passwords don't match.";
-  const hint = $("setupHint").value.trim();
-  if (hint && hint.toLowerCase().includes(a.toLowerCase())) return $("setupErr").textContent = "Your hint contains the password itself. Use a clue instead.";
   $("setupErr").textContent = "Creating…";
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const raw = await deriveRaw(a, salt, KDF_ITERATIONS);
   const secret = newRecoverySecret();
-  const keyMeta = { hint, secret, rk: await wrapForRecovery(secret, raw), updated: new Date().toISOString() };
+  const keyMeta = { secret, rk: await wrapForRecovery(secret, raw), updated: new Date().toISOString() };
   session = { key: await keyFromRaw(raw), salt, iter: KDF_ITERATIONS, data: { entries: [], keyMeta } };
   raw.fill(0);
   await persist();
-  $("setupPw").value = $("setupPw2").value = $("setupHint").value = ""; $("setupErr").textContent = "";
+  $("setupPw").value = $("setupPw2").value = ""; $("setupErr").textContent = "";
   await openVault();
   showKit(secret);
 });
@@ -111,15 +119,18 @@ async function openVault() {
   }
   if (IS_EXT) await extOpened();
   if (IS_ANDROID) await androidOpened();
-  show("vaultView"); render(); bumpLock();
+  show("vaultView"); render(); bumpLock(); haptic(20);
+  if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
   setSyncBadge(session.data.sync?.token ? "idle" : "off");
   syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
   syncNow();
+  setTimeout(quietLeakCheck, 4000);
 }
-$("lockBtn").onclick = () => lock();
+$("lockBtn").onclick = () => { lock(); toast(pick(LOCK_LINES)); };
 
 // ---------- icons (static SVG, no user data) ----------
 const ICON = {
+  help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8M12 17.2h.01"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
   key: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16 7l3 3M14 9l2 2"/></svg>',
   code: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h.01M10.5 12h.01M14 12h.01M17.5 12h.01"/></svg>',
@@ -127,6 +138,7 @@ const ICON = {
   eyeOff: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>',
   fill: '<svg viewBox="0 0 24 24"><path d="M5 12h12M13 6l6 6-6 6"/></svg>',
+  dice: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>',
   wand: '<svg viewBox="0 0 24 24"><path d="M4 20 16 8M14 4v3M18.5 5.5l-2 2M20 10h-3M9 3l.8 1.7L11.5 5.5 9.8 6.3 9 8l-.8-1.7L6.5 5.5l1.7-.8z"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
@@ -146,7 +158,7 @@ const ICON = {
 function iconButton(el, icon, label, shortLabel) { el.innerHTML = ICON[icon] + '<span class="lbl"></span>'; el.querySelector(".lbl").textContent = shortLabel || label; el.title = label; el.setAttribute("aria-label", label); }
 
 
-// ---------- recovery key & hint ----------
+// ---------- recovery key ----------
 let kitSecret = null, nudgeHidden = false;
 function showKit(secret) {
   kitSecret = secret; $("kitCode").textContent = formatRecovery(secret); $("kitOk").checked = false; $("kitDone").disabled = true;
@@ -167,26 +179,21 @@ function rkRefresh() {
   if (!session) return;
   const km = session.data.keyMeta || {};
   $("rkInfo").textContent = km.rk
-    ? "Your recovery key is set up" + (km.hint ? " and you have a hint." : ". You haven't added a hint.")
+    ? "Your recovery key is set up. Keep it somewhere safe, away from this device."
     : "No recovery key yet. Set one up so you can get back in if you ever forget your vault password.";
   $("rkBtn").textContent = km.rk ? "Make a new recovery key" : "Set up recovery key";
-  $("rkRowSub").textContent = km.rk ? (km.hint ? "Recovery key and hint are set up" : "Recovery key is set up") : "Not set up yet: tap to set up";
-  $("hintBtn").textContent = km.hint ? "Change hint" : "Add a hint";
+  $("rkRowSub").textContent = km.rk ? "Recovery key is set up" : "Not set up yet: tap to set up";
 }
 function openRk(mode) {
   if ($("menuDlg").open) $("menuDlg").close();
   const km = session.data.keyMeta || {};
   $("rkForm").reset(); $("rkErr").textContent = ""; $("rkForm").dataset.mode = mode;
-  $("rkHint").value = km.hint || "";
-  $("rkTitle").textContent = mode === "hint" ? "Password hint" : (km.rk ? "Make a new recovery key" : "Set up a recovery key");
-  $("rkText").textContent = mode === "hint" ? "A short clue shown on the unlock screen when you tap \"Forgot your vault password?\"."
-    : (km.rk ? "Your old recovery key will stop working. Type your vault password to get a new one." : "Type your vault password and NandNest will give you a recovery key to save.");
-  $("rkHintWrap").classList.toggle("hidden", mode !== "hint");
-  $("rkGo").textContent = mode === "hint" ? "Save hint" : "Show my recovery key";
+  $("rkTitle").textContent = km.rk ? "Make a new recovery key" : "Set up a recovery key";
+  $("rkText").textContent = (km.rk ? "Your old recovery key will stop working. Type your vault password to get a new one." : "Type your vault password and NandNest will give you a recovery key to save.");
+  $("rkGo").textContent = "Show my recovery key";
   $("rkDlg").showModal();
 }
 $("rkBtn").onclick = () => openRk("key");
-$("hintBtn").onclick = () => openRk("hint");
 $("rkCancel").onclick = () => $("rkDlg").close();
 $("rkForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("rkErr").textContent = "Checking…";
@@ -194,37 +201,27 @@ $("rkForm").addEventListener("submit", async (e) => {
   let raw; try { raw = await deriveRaw(pw, b64.from(blob.salt), blob.iter); await decryptWithKey(await keyFromRaw(raw), blob); }
   catch { return $("rkErr").textContent = "That vault password didn't work."; }
   const km = { ...(session.data.keyMeta || {}) };
-  if ($("rkForm").dataset.mode === "hint") {
-    const hint = $("rkHint").value.trim();
-    if (hint && hint.toLowerCase().includes(pw.toLowerCase())) { raw.fill(0); return $("rkErr").textContent = "Your hint contains the password itself. Use a clue instead."; }
-    km.hint = hint; km.updated = new Date().toISOString(); session.data.keyMeta = km;
-    raw.fill(0); await persist(); $("rkDlg").close(); rkRefresh(); toast(hint ? "Hint saved" : "Hint removed");
-  } else {
-    const secret = newRecoverySecret();
-    session.data.keyMeta = { ...km, secret, rk: await wrapForRecovery(secret, raw), updated: new Date().toISOString() };
-    raw.fill(0); await persist(); $("rkDlg").close(); showKit(secret);
-  }
+  delete km.hint;
+  const secret = newRecoverySecret();
+  session.data.keyMeta = { ...km, secret, rk: await wrapForRecovery(secret, raw), updated: new Date().toISOString() };
+  raw.fill(0); await persist(); $("rkDlg").close(); showKit(secret);
 });
 // unlock screen: forgot password
 $("forgotBtn").onclick = () => {
   const blob = loadBlob() || {}, box = $("forgotBox"), open = box.classList.toggle("hidden") === false;
   if (!open) return;
-  $("hintBox").classList.add("hidden"); $("hintText").textContent = blob.hint || "";
-  $("showHintBtn").classList.toggle("hidden", !blob.hint);
   $("useRecoveryBtn").classList.toggle("hidden", !blob.rk);
   $("forgotText").textContent = blob.rk ? "Still stuck? Use the recovery key you saved when you set up NandNest."
-    : (blob.hint ? "This vault has no recovery key, so the hint is the only clue. " : "This vault has no hint or recovery key. ") + "If it was synced, or you have a backup file, you'll still need this vault password to open it. That's what keeps it private.";
+    : "This vault has no recovery key. " + "If it was synced, or you have a backup file, you'll still need this vault password to open it. That's what keeps it private.";
 };
-$("showHintBtn").onclick = () => { $("showHintBtn").classList.add("hidden"); $("hintBox").classList.remove("hidden"); $("hintBox").classList.add("revealed"); };
 $("useRecoveryBtn").onclick = () => { $("recoverForm").reset(); $("recErr").textContent = ""; paintStrength($("recStrength"), ""); $("recoverDlg").showModal(); };
 $("recCancel").onclick = () => $("recoverDlg").close();
 $("recNew").addEventListener("input", e => paintStrength($("recStrength"), e.target.value));
 $("recoverForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const n = $("recNew").value, hint = $("recHint").value.trim();
+  const n = $("recNew").value;
   if (n.length < 12) return $("recErr").textContent = "Use at least 12 characters.";
   if (n !== $("recNew2").value) return $("recErr").textContent = "The new passwords don't match.";
-  if (hint && hint.toLowerCase().includes(n.toLowerCase())) return $("recErr").textContent = "Your hint contains the password itself. Use a clue instead.";
   $("recGo").disabled = true; $("recErr").textContent = "Checking your recovery key…";
   try {
     const blob = loadBlob();
@@ -234,7 +231,7 @@ $("recoverForm").addEventListener("submit", async (e) => {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const raw = await deriveRaw(n, salt, KDF_ITERATIONS);
     if (!data.keyMeta?.secret) data.keyMeta = { ...(data.keyMeta || {}), secret: normRecovery($("recCode").value) };
-    data.keyMeta.hint = hint;
+    delete data.keyMeta.hint;
     await rewrapRecovery(data, raw);
     if (!Array.isArray(data.entries)) data.entries = [];
     session = { key: await keyFromRaw(raw), salt, iter: KDF_ITERATIONS, data }; raw.fill(0);
@@ -261,6 +258,7 @@ function menuShow(panel) {
   $("menuHome").classList.toggle("hidden", !!panel);
   $("menuBack").classList.toggle("hidden", !panel);
   $("menuTitle").textContent = panel ? $(panel).dataset.title : "Menu";
+  const shown = panel ? $(panel) : $("menuHome"); shown.classList.remove("slide"); void shown.offsetWidth; shown.classList.add("slide");
   if (panel === "rkSection") rkRefresh();
   if (panel === "themePanel") paintThemeSeg();
 }
@@ -294,6 +292,70 @@ function renderChips() {
   chip("All", "all"); if (hasFav) chip("★ Favourites", "fav");
   for (const f of list) chip(f, f);
 }
+// A light line for empty screens, picked once per visit so it doesn't flicker while typing.
+const pick = (a, not) => { const b = a.length > 1 ? a.filter(x => x !== not) : a; return b[Math.floor(Math.random() * b.length)]; };
+const EMPTY_JOKES = [
+  "Wow. Such security. Much empty.",
+  "Nothing here. Your passwords must be living in your head rent-free.",
+  "Zero passwords saved. Bold strategy.",
+  "Still using \"password123\" everywhere? We won't tell. Yet.",
+  "This nest is emptier than your promises to \"remember it next time.\"",
+  "Nothing to protect. The lock is just here for the vibes. 🔒",
+  "Congrats, you've achieved peak minimalism. Now add something.",
+  "Even your browser remembers more than this.",
+  "Empty. Like your memory when you hit \"Forgot password?\"",
+  "No eggs, no stress. Well, until you forget a password.",
+  "A password manager with no passwords. Iconic.",
+  "Even your ex left more behind than this.",
+  "Commitment issues? Save just one password.",
+];
+let EMPTY_JOKE = pick(EMPTY_JOKES);
+const EMPTY_SEARCHES = [
+  "That one flew the nest. Or never existed.",
+  "Nope. Did you make that account up?",
+  "Searched everywhere. Even under the couch.",
+  "404: login not found. Neither is your memory.",
+  "Like your ex, it's not coming back.",
+  "Stop searching for things that aren't there. Like closure.",
+];
+let EMPTY_SEARCH = pick(EMPTY_SEARCHES);
+const LIST_LINES = [
+  "Look at you, being responsible.",
+  "Your memory called. It says thanks.",
+  "A nest full of eggs. You'd never crack. 🥚",
+  "Unlike some people, we remember everything.",
+];
+let LIST_LINE = pick(LIST_LINES);
+const SAVED_LINES = ["Saved. One less thing to forget.", "Into the nest it goes. 🪺", "Your future self says thanks.", "Saved. No more \"Forgot password?\" for this one.", "Finally, something you didn't forget. Unlike their birthday.", "Saved. More loyal than your last relationship."];
+const COPIED_LINES = ["Copied. Go be smart somewhere.", "Copied. Paste responsibly.", "Pasting time. We won't look. 👀", "Copied. Try not to type it wrong this time.", "Copied. That's what she said."];
+const freshLines = () => { BACKUP_LINE = pick(BACKUP_LINES, BACKUP_LINE); EMPTY_JOKE = pick(EMPTY_JOKES, EMPTY_JOKE); EMPTY_SEARCH = pick(EMPTY_SEARCHES, EMPTY_SEARCH); LIST_LINE = pick(LIST_LINES, LIST_LINE); };
+const GEN_LINES = ["Fresh password. Stronger than your last situationship.", "Even you won't remember this one. That's the point.", "Good luck typing this with your thumbs.", "Random enough to confuse your ex AND a hacker.", "Unhackable. Unlike your heart.",
+  "Hard to get. Just like you. 😏", "This password is a 10. Shame nobody gets to see it.", "So random it would leave a hacker on read.", "Commitment level: long, strong, zero red flags.", "Mysterious, strong, unpredictable. Hackers hate that type."];
+const STRENGTH_LINES = {
+  weak: ["This password is weaker than your excuses. That's why they left.", "Your password has trust issues. Mostly with itself.", "My grandma could guess this. And she's not even trying.", "This password gives the ick. Big ick.", "Red flag. Like, a really big one. 🚩", "Even a first date could guess this."],
+  okay: ["Not bad. You're not my type yet, but I'm listening. 😏", "Cute, but a hacker could still slide in.", "Getting warmer. Add a few more characters and we'll talk.", "Almost my type. Maybe throw in a symbol? 😉"],
+  strong: ["Strong, independent password. Doesn't need you.", "Now that's attractive. Hackers can only dream.", "Strong and mysterious. We love to see it.", "Look at you, all protected and grown up."],
+  great: ["This password has its life together. Unlike some of us.", "Marry this password. Seriously. 💍", "Main character password. Untouchable.", "Way out of every hacker's league."],
+};
+const UNLOCK_LINES = ["Welcome back. We kept everything safe.", "Oh look, you remembered a password. Proud of you.", "Missed you. Your passwords did too. 😏", "Unlike your ex, we kept every secret."];
+const LOCK_LINES = ["Locked tight. See you soon. 🔒", "Locked. Try not to forget the password this time.", "Locked up, like my heart until you come back.", "Locked. Tighter than your ex's grip on your Netflix."];
+const HEALTH_GOOD_LINES = ["Zero weak passwords. Who even are you? 😎", "No problems found. Suspicious, but okay.", "All strong. Just like your type.", "Healthier than your last relationship."];
+const BACKUP_LINES = ["Your passwords miss having a backup. Just saying.", "No backup? Living dangerously, I see.", "Back me up. I'd do the same for you. 😉", "Back up your passwords. You never backed up your ex's texts, and look how that ended."];
+const DELETED_LINES = ["Gone. Like it never happened.", "Deleted. Hope you didn't need that.", "Deleted. Someone's playing hard to get.", "Deleted faster than your ex's number."];
+const TOUR_END_LINES = ["That's it. You're officially smarter than your browser.", "Tour over. Try not to forget all of it at once.", "You've seen it all. Now make me yours. 😉", "Now you know NandNest better than your ex knew you."];
+let BACKUP_LINE = pick(BACKUP_LINES);
+const copiedMsg = () => pick(COPIED_LINES) + "\nClears in 100 seconds";
+const DAY = 86400000;
+// Recently used logins float up (within favourites and within the rest). Saved on this device only, not synced.
+const recent = x => { const t = Date.parse(x.used || ""); return t && Date.now() - t < 30 * DAY ? t : 0; };
+function markUsed(x) { x.used = new Date().toISOString(); if (session) saveLocal(); }
+let backupNudgeHidden = false, leakNudgeHidden = false;
+function withLine(text, el) { const f = el.querySelector(".funline"); if (f) f.textContent = " " + text; return el; }
+function nudgeCard(html, actions) {
+  const n = document.createElement("div"); n.className = "nudge"; n.innerHTML = html;
+  for (const [label, cls, fn] of actions) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; n.appendChild(b); }
+  return n;
+}
 function render() {
   renderChips();
   const q = $("search").value.trim().toLowerCase();
@@ -301,18 +363,25 @@ function render() {
   const entries = session.data.entries
     .filter(x => filter === "all" || (filter === "fav" ? x.fav : (x.folder || "").trim() === filter))
     .filter(x => !q || [x.site, x.url, x.user, x.notes, x.folder].some(f => (f || "").toLowerCase().includes(q)))
-    .sort((a, b) => here(b) - here(a) || (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
+    .sort((a, b) => here(b) - here(a) || (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || recent(b) - recent(a) || a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
   const list = $("list"); list.innerHTML = "";
+  if (entries.length && !q && filter === "all") { const l = document.createElement("p"); l.className = "listline funline"; l.textContent = LIST_LINE; list.appendChild(l); }
   if (!session.data.keyMeta?.rk && !nudgeHidden && !IS_EXT) {
     const n = document.createElement("div"); n.className = "nudge";
     n.innerHTML = '<p><strong>Never get locked out.</strong> Set up a recovery key in case you forget your vault password.</p><button type="button" class="primary">Set up</button><button type="button">Later</button>';
     const [go, later] = n.querySelectorAll("button"); go.onclick = () => openRk("key"); later.onclick = () => { nudgeHidden = true; render(); };
     list.appendChild(n);
   }
+  const leaked = session.data.entries.filter(x => x.leaked).length;
+  if (leaked && !leakNudgeHidden && !q) list.appendChild(nudgeCard(`<p><strong>Heads up!</strong> ${leaked > 1 ? `${leaked} of your passwords` : "One of your passwords"} showed up in a data leak. Change ${leaked > 1 ? "them" : "it"} soon.</p>`,
+    [["Show me", "primary", () => { renderHealth(); $("leakStatus").textContent = ""; $("healthDlg").showModal(); }], ["Later", "", () => { leakNudgeHidden = true; render(); }]]));
+  const bAge = backupAge();
+  if (bAge != null && !backupNudgeHidden && !q && !IS_EXT) list.appendChild(withLine(BACKUP_LINE, nudgeCard(`<p><strong>${session.data.lastBackup ? `Last backup: ${bAge} days ago.` : "No backup yet."}</strong> <span class="funline"></span></p>`,
+    [["Save one now", "primary", () => $("exportBtn").click()], ["Later", "", () => { backupNudgeHidden = true; session.data.backupSnooze = new Date(Date.now() + 7 * DAY).toISOString(); saveLocal(); render(); }]])));
   if (!entries.length) {
     const e = document.createElement("div"); e.className = "empty";
-    if (session.data.entries.length) e.textContent = "No logins match.";
-    else { e.innerHTML = '<img src="icon.svg" alt=""><strong>Your nest is empty</strong><span></span>'; e.querySelector("span").textContent = "Tap + Add to save your first login, or import them from Chrome under More."; }
+    if (session.data.entries.length) { e.innerHTML = '<strong></strong><span class="funline"></span>'; e.querySelector("strong").textContent = "No logins match"; e.querySelector("span").textContent = EMPTY_SEARCH; }
+    else { e.innerHTML = '<img src="icon.svg" alt=""><strong>Your nest is empty</strong><em class="funline"></em><span></span>'; e.querySelector("em").textContent = EMPTY_JOKE; e.querySelector("span").textContent = "Tap + Add to save your first login, or bring them over from Chrome in the menu."; }
     list.appendChild(e); return;
   }
   for (const x of entries) {
@@ -326,7 +395,7 @@ function render() {
     info.append(site, user);
     const star = document.createElement("button"); star.type = "button"; star.className = "star" + (x.fav ? " on" : "");
     star.textContent = x.fav ? "★" : "☆"; star.title = x.fav ? "Remove from favourites" : "Add to favourites"; star.setAttribute("aria-label", star.title);
-    star.onclick = async () => { x.fav = !x.fav; x.updated = new Date().toISOString(); await persist(); render(); };
+    star.onclick = async () => { haptic(x.fav ? 8 : 18); x.fav = !x.fav; x.updated = new Date().toISOString(); await persist(); render(); };
     const hbtn = (label, icon, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "small act icon"; iconButton(b, icon, label); b.onclick = fn; return b; };
     const headBtns = [];
     if (x.pw) { const sb = hbtn("Show password", "eye", () => {
@@ -342,11 +411,11 @@ function render() {
     const act = document.createElement("div"); act.className = "actions";
     const btn = (label, icon, fn, cls = "", short) => { const b = document.createElement("button"); b.type = "button"; b.className = "small act " + cls; iconButton(b, icon, label, short); b.onclick = fn; act.appendChild(b); return b; };
     if (here(x) && x.pw) btn("Fill on this site", "fill", () => extFill(x), "primary", "Fill");
-    if (x.user) btn("Copy username", "user", () => copy(x.user, "Username copied"));
-    if (x.pw) btn("Copy password", "key", () => copy(x.pw, "Password copied, clears in 30s", true), here(x) ? "" : "primary");
+    if (x.user) btn("Copy username", "user", () => { markUsed(x); copy(x.user, "Username copied"); });
+    if (x.pw) btn("Copy password", "key", () => { markUsed(x); copy(x.pw, copiedMsg(), true); }, here(x) ? "" : "primary");
     if (x.totp) btn("Copy 2FA code", "code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true), "", "Copy 2FA");
 
-    el.appendChild(act); list.appendChild(el);
+    el.appendChild(act); list.appendChild(swipeable(el, x));
   }
   tickOtp();
 }
@@ -395,13 +464,13 @@ async function tickOtp() {
 $("search").addEventListener("input", render);
 
 async function copy(text, msg, sensitive = false) {
-  if (IS_ANDROID) { NandNestAndroid.copy(text, sensitive); toast(msg); return; }
+  if (IS_ANDROID) { NandNestAndroid.copy(text, sensitive); toast(msg); haptic(); return; }
   try { await navigator.clipboard.writeText(text); }
   catch { // fallback for older browsers / file:// pages
     const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
     document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
   }
-  toast(msg);
+  toast(msg); haptic();
   if (sensitive) {
     clearTimeout(clipTimer);
     clipTimer = setTimeout(async () => { try { if ((await navigator.clipboard.readText()) === text) await navigator.clipboard.writeText(""); } catch { try { await navigator.clipboard.writeText(""); } catch {} } }, CLIPBOARD_CLEAR_MS);
@@ -440,14 +509,14 @@ $("entryForm").addEventListener("submit", async (e) => {
     if (x.pw !== fields.pw) { if (x.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5); fields.pwChanged = now; delete x.leaked; }
     Object.assign(x, fields);
   } else session.data.entries.push({ id: uid(), created: now, pwChanged: now, ...fields });
-  await persist(); $("entryDlg").close(); render(); toast("Saved");
+  await persist(); $("entryDlg").close(); render(); toast(pick(SAVED_LINES));
 });
 $("entryDelete").onclick = async () => {
   const x = session.data.entries.find(e => e.id === editingId);
   if (!(await confirmBox("Delete this login?", `"${x.site}" will be removed from your vault.`, "Delete"))) return;
   session.data.entries = session.data.entries.filter(e => e.id !== editingId);
   (session.data.deleted ||= {})[editingId] = new Date().toISOString();
-  await persist(); $("entryDlg").close(); render(); toast("Deleted");
+  await persist(); $("entryDlg").close(); render(); toast(pick(DELETED_LINES));
 };
 
 // ---------- generator ----------
@@ -456,6 +525,8 @@ function regen() {
   const len = +$("genLen").value; $("genLenVal").textContent = len;
   const { pw, bits } = generatePassword(len, genOpts());
   $("genOut").textContent = pw; $("genBits").textContent = `About ${bits} bits of strength`;
+  let gl = $("genLine"); if (!gl) { gl = document.createElement("p"); gl.id = "genLine"; gl.className = "funline genline"; $("genOut").parentElement.after(gl); }
+  gl.textContent = pick(GEN_LINES, gl.textContent);
 }
 function openGenerator(forEntry) {
   genTarget = forEntry ? "entry" : null;
@@ -464,22 +535,31 @@ function openGenerator(forEntry) {
 }
 ["genLen", "gUpper", "gLower", "gDigits", "gSymbols", "gAmbig"].forEach(id => $(id).addEventListener("input", regen));
 $("genRegen").onclick = regen;
-$("genCopy").onclick = () => copy($("genOut").textContent, "Copied, clears in 30s", true);
+$("genCopy").onclick = () => copy($("genOut").textContent, copiedMsg(), true);
 $("genUse").onclick = () => { $("fPw").value = $("genOut").textContent; paintStrength($("fStrength"), $("fPw").value); $("genDlg").close(); };
 $("genClose").onclick = () => $("genDlg").close();
-$("genBtn").onclick = () => openGenerator(false);
+$("genBtn").onclick = () => { $("menuDlg").close(); openGenerator(false); };
 
 // ---------- backup / settings ----------
+// Days since the last backup, or null when no reminder is due (sync on, too new, or snoozed).
+function backupAge() {
+  const d = session?.data; if (!d || !d.entries.length || d.sync?.token) return null;
+  if (Date.parse(d.backupSnooze || "") > Date.now()) return null;
+  const since = Date.parse(d.lastBackup || "") || Math.min(...d.entries.map(x => Date.parse(x.created || "") || Date.now()));
+  const days = Math.floor((Date.now() - since) / DAY);
+  return days >= 30 ? days : null;
+}
+async function markBackedUp() { if (!session) return; session.data.lastBackup = new Date().toISOString(); delete session.data.backupSnooze; await saveLocal(); render(); }
 $("menuBtn").onclick = () => openMenu();
 $("menuClose").onclick = () => $("menuDlg").close();
 $("exportBtn").onclick = () => {
-  if (IS_ANDROID) { NandNestAndroid.saveBackup(JSON.stringify(store.get())); return; }
+  if (IS_ANDROID) { NandNestAndroid.saveBackup(JSON.stringify(store.get())); markBackedUp(); return; }
   const raw = JSON.stringify(store.get());
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
   a.download = `vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("Backup downloaded (encrypted)");
+  toast("Backup downloaded (encrypted)"); markBackedUp();
 };
 const IN_POPUP = IS_EXT && new URLSearchParams(location.search).has("popup");
 function openFullPage() { chrome.tabs.create({ url: chrome.runtime.getURL("index.html") }); window.close(); }
@@ -622,7 +702,7 @@ function healthReport() {
   const issues = es.map(x => {
     const list = [];
     if (x.leaked) list.push(["leaked", `Found in ${x.leaked.toLocaleString()} leaked passwords. Change it now.`]);
-    if (count[x.pw] > 1) list.push(["reused", `Same password used on ${count[x.pw] - 1} other login${count[x.pw] > 2 ? "s" : ""}.`]);
+    if (count[x.pw] > 1) list.push(["reused", `Same password used on ${count[x.pw] - 1} other login${count[x.pw] > 2 ? "s" : ""}. Even your ex had more variety.`]);
     if (x.pw.length < 10 || estimateBits(x.pw) < 50) list.push(["weak", "Weak: short or easy to guess."]);
     const changed = Date.parse(x.pwChanged || x.created || "");
     if (changed && now - changed > OLD_DAYS * 864e5) list.push(["old", `Not changed in over ${Math.floor((now - changed) / 864e5 / 365)} year(s).`]);
@@ -642,6 +722,8 @@ function renderHealth() {
   const c = r.counts, parts = [];
   if (c.leaked) parts.push(`${c.leaked} leaked`); if (c.reused) parts.push(`${c.reused} reused`); if (c.weak) parts.push(`${c.weak} weak`); if (c.old) parts.push(`${c.old} old`);
   $("healthSummary").textContent = !r.total ? "" : parts.length ? `${r.total} passwords checked: ${parts.join(", ")}. Tap a login to fix it. The Generate button makes a strong new one.` : `All ${r.total} passwords look good.`;
+  let hf = $("healthFun"); if (!hf) { hf = document.createElement("p"); hf.id = "healthFun"; hf.className = "funline healthfun"; $("healthSummary").after(hf); }
+  hf.textContent = r.total && !parts.length ? pick(HEALTH_GOOD_LINES, hf.textContent) : "";
   const list = $("healthList"); list.innerHTML = "";
   for (const { x, list: probs } of r.issues) {
     const el = document.createElement("button"); el.type = "button"; el.className = "item"; el.style.cssText = "display:block;width:100%;text-align:left;margin-top:8px";
@@ -662,16 +744,28 @@ async function leakCount(pw) {
 }
 $("healthBtn").onclick = () => { $("menuDlg").close(); $("leakStatus").textContent = ""; renderHealth(); $("healthDlg").showModal(); };
 $("healthClose").onclick = () => $("healthDlg").close();
-$("leakBtn").onclick = async () => {
+async function runLeakCheck(onStep) {
   const pws = [...new Set(session.data.entries.filter(x => x.pw).map(x => x.pw))];
-  if (!pws.length) return;
-  $("leakBtn").disabled = true; let done = 0, hits = 0;
+  let done = 0, hits = 0; const found = new Map();
+  for (const pw of pws) { if (onStep) onStep(++done, pws.length); const n = await leakCount(pw); if (!session) return 0; if (n) { found.set(pw, n); hits++; } }
+  let changed = false;
+  for (const x of session.data.entries) { const n = found.get(x.pw) || 0; if ((x.leaked || 0) !== n) { if (n) x.leaked = n; else delete x.leaked; changed = true; } }
+  session.data.lastLeakCheck = new Date().toISOString();
+  if (changed) await persist(); else await saveLocal();
+  return hits;
+}
+// When the app opens and the last check is a week old, check quietly. No notifications: a banner shows only if something is found.
+async function quietLeakCheck() {
+  if (!session || !navigator.onLine || IS_EXT) return;
+  if (Date.now() - (Date.parse(session.data.lastLeakCheck || "") || 0) < 7 * DAY) return;
+  if (!session.data.entries.some(x => x.pw)) return;
+  try { const hits = await runLeakCheck(); if (hits && session) { leakNudgeHidden = false; render(); } } catch {}
+}
+$("leakBtn").onclick = async () => {
+  if (!session.data.entries.some(x => x.pw)) return;
+  $("leakBtn").disabled = true;
   try {
-    const found = new Map();
-    for (const pw of pws) { $("leakStatus").textContent = `Checking ${++done} of ${pws.length}…`; const n = await leakCount(pw); if (n) { found.set(pw, n); hits++; } }
-    let changed = false;
-    for (const x of session.data.entries) { const n = found.get(x.pw) || 0; if ((x.leaked || 0) !== n) { if (n) x.leaked = n; else delete x.leaked; changed = true; } }
-    if (changed) await persist();
+    const hits = await runLeakCheck((d, n) => { $("leakStatus").textContent = `Checking ${d} of ${n}…`; });
     $("leakStatus").textContent = hits ? `${hits} password${hits > 1 ? "s were" : " was"} found in leaks.` : "None of your passwords were found in leaks. 🎉";
     renderHealth(); render();
   } catch { $("leakStatus").textContent = "Couldn't reach the leak checker. Check your internet and try again."; }
@@ -964,7 +1058,7 @@ async function androidStart() {
     return;
   }
   await store.init();
-  iconButton($("genBtn"), "wand", "Generator"); iconButton($("menuBtn"), "more", "Menu"); paintThemeBtn(); buildMenu();
+  iconButton($("menuBtn"), "more", "Menu"); paintThemeBtn(); buildMenu();
   if (IS_EXT) { $("openTabBtn").onclick = openFullPage; await extStart(); }
   else if (IS_ANDROID) { $("openTabBtn").classList.add("hidden"); await androidStart(); }
   else { $("openTabBtn").classList.add("hidden"); lock(); }
@@ -977,3 +1071,244 @@ window.__vaultTest = { entryMatchesHost, baseDomain, applySave, healthReport: ()
 (() => { const t = document.querySelector("#vaultView .top"); if (!t) return;
   const f = () => t.classList.toggle("glassy", window.scrollY > 8);
   window.addEventListener("scroll", f, { passive: true }); f(); })();
+
+// ---------- smooth dialogs, tap outside to close, phone back button ----------
+(() => {
+  const reduce = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const P = HTMLDialogElement.prototype, nativeClose = P.close, nativeShow = P.showModal;
+  P.close = function (v) {
+    if (!this.open || reduce()) return nativeClose.call(this, v);
+    if (this._closing) return;
+    this._closing = setTimeout(() => { this._closing = null; this.classList.remove("closing"); nativeClose.call(this, v); }, 190);
+    this.classList.add("closing");
+  };
+  P.showModal = function () {
+    if (this._closing) { clearTimeout(this._closing); this._closing = null; this.classList.remove("closing"); if (this.open) return; }
+    return nativeShow.call(this);
+  };
+  // Tap the dimmed area outside these sheets to close them (not forms, where a stray tap could lose typing).
+  for (const id of ["menuDlg", "genDlg", "healthDlg"]) {
+    const d = $(id); let downOutside = false;
+    d.addEventListener("pointerdown", e => { downOutside = e.target === d; });
+    d.addEventListener("click", e => { if (e.target === d && downOutside) d.close(); downOutside = false; });
+  }
+  // Which menu page is showing (null = the main list).
+  const menuPanel = () => { const p = [...document.querySelectorAll(".mpanel")].find(x => !x.classList.contains("hidden")); return p ? p.id : null; };
+  // A sheet opened from a menu option remembers that page, so Back returns to it.
+  let fromMenu = null;
+  $("menuDlg").addEventListener("click", e => { if (e.target.closest("button") && e.target !== $("menuDlg")) fromMenu = { panel: menuPanel(), t: Date.now() }; }, true);
+  const show2 = P.showModal;
+  P.showModal = function () {
+    if (this.id !== "menuDlg") { this._fromMenu = fromMenu && Date.now() - fromMenu.t < 1500 ? fromMenu : null; fromMenu = null; }
+    const r = show2.call(this); guard(); return r;
+  };
+  // Phone back button: step back inside the menu, return to the menu from a sheet opened there,
+  // then close the top sheet; only leave the app when nothing is open.
+  const step = () => {
+    const open = [...document.querySelectorAll("dialog[open]")].filter(d => !d._closing);
+    if (!open.length) return false;
+    const top = open[open.length - 1];
+    if (top.id === "kitDlg") return true; // must confirm the recovery key was saved
+    if (top.id === "menuDlg" && menuPanel()) { menuShow(null); return true; }
+    if (top.id !== "menuDlg" && top.id !== "confirmDlg" && window.nandnestTryClose) { window.nandnestTryClose(top); return true; }
+    const back = top._fromMenu; top._fromMenu = null; top.close();
+    if (back && top.id !== "menuDlg") openMenu(back.panel);
+    return true;
+  };
+  window.nandnestBack = step;
+  // In a browser (and the preview) Back walks history, so keep one extra history step while a sheet is open.
+  const useHistory = !IS_ANDROID && history.pushState;
+  let guarded = false, ignorePop = false;
+  const anyOpen = () => [...document.querySelectorAll("dialog[open]")].some(d => !d._closing);
+  function guard() { if (!useHistory || guarded) return; try { history.pushState({ nnSheet: 1 }, ""); guarded = true; } catch {} }
+  if (useHistory) {
+    addEventListener("popstate", () => {
+      if (ignorePop) { ignorePop = false; return; }
+      if (!guarded) return;
+      guarded = false; step();
+      setTimeout(() => { if (anyOpen()) guard(); }, 230);
+    });
+    // Closed some other way (X, tap outside, swipe down)? Drop the extra history step so Back isn't "dead" once.
+    const nc = P.close;
+    P.close = function (v) { const r = nc.call(this, v);
+      setTimeout(() => { if (guarded && !anyOpen()) { guarded = false; ignorePop = true; try { history.back(); } catch { ignorePop = false; } } }, 230);
+      return r; };
+  }
+  // Android Chrome (and Esc on computers) closes the top sheet by itself on Back. Route that through the
+  // same steps, so Back from a menu option returns to the menu instead of closing everything.
+  const pc = P.close; P.close = function (v) { this._byCode = true; return pc.call(this, v); };
+  document.querySelectorAll("dialog").forEach(d => {
+    d.addEventListener("cancel", e => { e.preventDefault(); step(); });
+    d.addEventListener("close", () => {
+      const byCode = d._byCode; d._byCode = false;
+      if (byCode) return;
+      // Closed by the browser without asking us: still go back to the menu page it came from.
+      const back = d._fromMenu; d._fromMenu = null;
+      if (back && d.id !== "menuDlg") openMenu(back.panel);
+      else if (d.id === "kitDlg") d.showModal();
+      if (useHistory) setTimeout(() => { if (guarded && !anyOpen()) { guarded = false; ignorePop = true; try { history.back(); } catch { ignorePop = false; } } }, 230);
+    });
+  });
+  // Pull a sheet down to close it (phones), from its top when it isn't scrolled.
+  document.querySelectorAll("dialog").forEach(d => {
+    if (d.id === "kitDlg") return;
+    let y0 = 0, x0 = 0, dy = 0, on = false, live = false;
+    d.addEventListener("touchstart", e => {
+      if (innerWidth > 600 || e.touches.length !== 1 || e.target.closest("input, textarea, select")) { on = false; return; }
+      on = d.scrollTop <= 0; live = false; dy = 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
+    }, { passive: true });
+    d.addEventListener("touchmove", e => {
+      if (!on) return;
+      const my = e.touches[0].clientY - y0, mx = e.touches[0].clientX - x0;
+      if (!live) { if (my > 8 && my > Math.abs(mx) && d.scrollTop <= 0) { live = true; d.classList.add("pulling"); } else if (Math.abs(my) > 8 || Math.abs(mx) > 8) { on = false; return; } }
+      if (!live) return;
+      e.preventDefault(); dy = Math.max(0, my); d.style.transform = `translateY(${dy}px)`;
+    }, { passive: false });
+    const end = () => {
+      if (!on) return; on = false; if (!live) return; live = false; d.classList.remove("pulling");
+      if (dy > Math.min(140, d.offsetHeight * .28) && window.isDirtySheet && window.isDirtySheet(d)) {
+        d.style.transition = "transform .3s cubic-bezier(.34,1.45,.64,1)"; d.style.transform = ""; setTimeout(() => d.style.transition = "", 320);
+        window.nandnestTryClose(d);
+      } else if (dy > Math.min(140, d.offsetHeight * .28)) {
+        haptic(8); d.style.transition = "transform .18s ease-in"; d.style.transform = `translateY(${d.offsetHeight}px)`;
+        setTimeout(() => { d.classList.add("noanim"); d.close(); setTimeout(() => { d.style.transition = ""; d.style.transform = ""; d.classList.remove("noanim"); }, 240); }, 180);
+      } else { d.style.transition = "transform .3s cubic-bezier(.34,1.45,.64,1)"; d.style.transform = ""; setTimeout(() => d.style.transition = "", 320); }
+    };
+    d.addEventListener("touchend", end); d.addEventListener("touchcancel", end);
+  });
+})();
+
+// ---------- swipe a login: right = copy password, left = edit ----------
+function swipeable(el, x) {
+  const wrap = document.createElement("div"); wrap.className = "swipe";
+  const right = document.createElement("div"); right.className = "swbg swcopy"; right.innerHTML = ICON.key + "<span>Copy password</span>";
+  const left = document.createElement("div"); left.className = "swbg swedit"; left.innerHTML = "<span>Edit</span>" + ICON.edit;
+  if (!x.pw) right.style.visibility = "hidden";
+  wrap.append(right, left, el);
+  let sx = 0, sy = 0, dx = 0, mode = null, id = null, buzzed = false; const T = 84;
+  el.addEventListener("pointerdown", e => { if (e.button) return; sx = e.clientX; sy = e.clientY; dx = 0; mode = null; id = e.pointerId; buzzed = false; });
+  el.addEventListener("pointermove", e => {
+    if (id !== e.pointerId) return;
+    const mx = e.clientX - sx, my = e.clientY - sy;
+    if (!mode) { if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.3) { mode = "swipe"; el.setPointerCapture(id); el.classList.add("dragging"); } else if (Math.abs(my) > 10) { mode = "scroll"; } }
+    if (mode !== "swipe") return;
+    dx = mx; if (dx > 0 && !x.pw) dx = 0;
+    const d = Math.abs(dx) > T ? Math.sign(dx) * (T + (Math.abs(dx) - T) * .35) : dx;
+    el.style.transform = `translateX(${d}px)`;
+    wrap.classList.toggle("toright", dx > 0); wrap.classList.toggle("armed", Math.abs(dx) > T);
+    if (Math.abs(dx) > T && !buzzed) { haptic(10); buzzed = true; } if (Math.abs(dx) <= T) buzzed = false;
+  });
+  const end = e => {
+    if (id !== e.pointerId) return; id = null;
+    if (mode === "swipe") {
+      el.classList.remove("dragging"); el.style.transform = ""; wrap.classList.remove("armed");
+      const click = ev => { ev.stopPropagation(); ev.preventDefault(); }; el.addEventListener("click", click, { capture: true, once: true }); setTimeout(() => el.removeEventListener("click", click, true), 300);
+      if (dx > T && x.pw) { markUsed(x); copy(x.pw, copiedMsg(), true); }
+      else if (dx < -T) setTimeout(() => openEditor(x.id), 120);
+    }
+    mode = null;
+  };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  return wrap;
+}
+
+// ---------- first-time tour: points at each thing where it lives ----------
+const TOUR_KEY = "nandnest.tour.v1";
+function startTour() {
+  if (document.querySelector(".tour") || $("vaultView").classList.contains("hidden")) return;
+  const steps = [
+    { el: () => $("search"), title: "Find any login", text: "Type a site or app name, like Instagram, and it pops up straight away." },
+    { el: () => $("addBtn"), title: "Save a login", text: "Tap + Add to save a new username and password. NandNest remembers it so you don't have to." },
+    { el: () => document.querySelector("#list .swipe"), title: "Copy in one tap", text: "Tap Copy password, then paste it where you log in. Shortcut: swipe a login right to copy, or left to edit.", nudge: true },
+    { el: () => document.querySelector("#list .item .star"), title: "Star your favourites", text: "Starred logins stay near the top, so the ones you use most are always close." },
+    { el: () => $("menuBtn"), title: "Everything else lives here", text: "Sync with your other devices, check password health, make strong passwords, back up, and more." },
+  ].filter(s => s.el());
+  if (!steps.length) return;
+  window.scrollTo(0, 0);
+  const t = document.createElement("div"); t.className = "tour";
+  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
+  document.body.appendChild(t);
+  const hole = t.querySelector(".tour-hole"), tip = t.querySelector(".tour-tip"), dots = t.querySelector(".tour-dots");
+  dots.innerHTML = steps.map(() => "<i></i>").join("");
+  let i = 0;
+  const end = () => { localStorage.setItem(TOUR_KEY, "1"); t.classList.add("out"); setTimeout(() => t.remove(), 200); removeEventListener("resize", place); };
+  function place() {
+    const s = steps[i], r = s.el().getBoundingClientRect(), pad = 6;
+    hole.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
+    const below = r.top + r.height / 2 < innerHeight / 2;
+    tip.style.top = below ? `${r.bottom + 16}px` : ""; tip.style.bottom = below ? "" : `${innerHeight - r.top + 16}px`;
+    tip.classList.toggle("up", below);
+  }
+  function go(n) {
+    i = n; const s = steps[i];
+    tip.querySelector("strong").textContent = s.title; tip.querySelector("p").textContent = s.text;
+    [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
+    t.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Got it" : "Next";
+    place(); tip.classList.remove("pop"); void tip.offsetWidth; tip.classList.add("pop");
+    if (s.nudge) { const c = s.el().querySelector(".item"); if (c) { c.classList.remove("tnudge"); void c.offsetWidth; c.classList.add("tnudge"); s.el().classList.add("toright"); setTimeout(() => { c.classList.remove("tnudge"); s.el().classList.remove("toright"); }, 1700); } }
+    haptic(8);
+  }
+  t.querySelector(".tour-next").onclick = () => i < steps.length - 1 ? go(i + 1) : (end(), setTimeout(() => toast(pick(TOUR_END_LINES)), 250));
+  t.querySelector(".tour-skip").onclick = end;
+  t.addEventListener("click", e => { if (e.target === t || e.target === hole) (i < steps.length - 1 ? go(i + 1) : end()); });
+  addEventListener("resize", place);
+  go(0);
+}
+$("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(startTour, 260); };
+
+// ---------- pull down on the list: fresh funny line (and a sync, if it's on) ----------
+(() => {
+  const ind = document.createElement("div"); ind.className = "ptr"; ind.innerHTML = '<img src="icon.svg" alt="">'; document.body.appendChild(ind);
+  let y0 = 0, x0 = 0, dy = 0, on = false, live = false, busy = false; const T = 72, list = $("list");
+  const back = () => { list.style.transition = "transform .42s cubic-bezier(.34,1.3,.64,1)"; list.style.transform = ""; };
+  const can = () => !busy && !$("vaultView").classList.contains("hidden") && !document.querySelector("dialog[open], .tour") && window.scrollY <= 0;
+  const top = () => { const t = document.querySelector("#vaultView .top"); return t ? t.getBoundingClientRect().bottom : 0; };
+  addEventListener("touchstart", e => { on = e.touches.length === 1 && can() && !e.target.closest("input, textarea, select"); live = false; dy = 0; if (on) { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; } }, { passive: true });
+  addEventListener("touchmove", e => {
+    if (!on) return;
+    const my = e.touches[0].clientY - y0, mx = e.touches[0].clientX - x0;
+    if (!live) { if (my > 10 && my > Math.abs(mx) * 1.5 && window.scrollY <= 0) { live = true; ind.style.top = top() + "px"; ind.classList.add("on"); } else if (Math.abs(my) > 10 || Math.abs(mx) > 10) { on = false; return; } }
+    if (!live) return;
+    e.preventDefault();
+    dy = Math.min(140, my * .55);
+    const p = Math.min(1, dy / T);
+    ind.style.transform = `translate(-50%, ${dy / 2 - 8}px) rotate(${p * 300}deg) scale(${.55 + p * .45})`; ind.style.opacity = String(p);
+    list.style.transition = "none"; list.style.transform = `translateY(${dy}px)`;
+    ind.classList.toggle("ready", dy >= T); if (dy >= T && !ind.dataset.buzz) { haptic(10); ind.dataset.buzz = "1"; } if (dy < T) delete ind.dataset.buzz;
+  }, { passive: false });
+  const end = () => {
+    if (!on) return; on = false; if (!live) return; live = false; delete ind.dataset.buzz;
+    if (dy >= T) {
+      busy = true; ind.classList.add("spin"); ind.style.transform = `translate(-50%, ${T / 2 - 8}px)`;
+      list.style.transition = "transform .25s ease-out"; list.style.transform = `translateY(${T}px)`;
+      freshLines(); if (session) { render(); if (session.data.sync?.token) syncNow(); }
+      setTimeout(() => { back(); ind.classList.remove("spin", "ready"); ind.style.transform = "translate(-50%, -46px) scale(.55)"; ind.style.opacity = "0"; setTimeout(() => { ind.classList.remove("on"); busy = false; }, 260); }, 750);
+    } else { back(); ind.style.transform = "translate(-50%, -46px) scale(.55)"; ind.style.opacity = "0"; ind.classList.remove("ready"); setTimeout(() => ind.classList.remove("on"), 260); }
+  };
+  addEventListener("touchend", end); addEventListener("touchcancel", end);
+})();
+
+// ---------- X close button on sheets + "Discard changes?" so nobody loses what they typed ----------
+const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg"];
+const snap = d => [...d.querySelectorAll("input, textarea, select")].map(i => i.type === "checkbox" || i.type === "radio" ? i.checked : i.value).join("\u0001");
+const isDirty = d => d.querySelector("form") && d.id !== "genDlg" && d._snap != null && snap(d) !== d._snap;
+async function tryClose(d) {
+  if (!d || !d.open) return;
+  if (isDirty(d)) {
+    const discard = await confirmBox("Discard changes?", "You've typed something here. If you close now, it won't be saved.", "Discard", "Keep editing");
+    if (!discard) return false;
+  }
+  const back = d._fromMenu; d._fromMenu = null; d.close();
+  if (back) openMenu(back.panel);
+  return true;
+}
+window.nandnestTryClose = tryClose; window.isDirtySheet = isDirty;
+for (const id of X_DLGS) {
+  const d = $(id); if (!d) continue;
+  const b = document.createElement("button"); b.type = "button"; b.className = "xclose"; b.setAttribute("aria-label", "Close"); b.title = "Close"; b.innerHTML = ICON.close;
+  b.onclick = () => tryClose(d);
+  (d.querySelector(".card") || d).prepend(b);
+}
+// remember what the form held when it opened
+(() => { const P = HTMLDialogElement.prototype, sm = P.showModal;
+  P.showModal = function () { const r = sm.call(this); const d = this; d._snap = null; setTimeout(() => { if (d.open) d._snap = snap(d); }, 0); return r; }; })();

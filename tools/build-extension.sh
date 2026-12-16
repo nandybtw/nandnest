@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cp index.html app.css core.js app.js icon.svg manifest.webmanifest icon-192.png extension/
+mkdir -p extension/fonts && cp fonts/*.woff2 extension/fonts/
 mkdir -p extension/icons
 rm -f nandnest-extension.zip
 (cd extension && zip -qr ../nandnest-extension.zip . -x '.*')

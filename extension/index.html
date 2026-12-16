@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#800404">
@@ -30,9 +31,7 @@
       <div class="strength"><div id="setupStrength"></div></div>
       <label for="setupPw2">Type it again</label>
       <input id="setupPw2" type="password" autocomplete="new-password" required>
-      <label for="setupHint">Password hint (optional)</label>
-      <input id="setupHint" type="text" maxlength="120" autocomplete="off" placeholder="A clue only you would understand">
-      <p class="muted small-note">Shown on the unlock screen if you forget. Anyone holding your device can read it, so never put the password itself here.</p>
+      <p class="muted small-note">Forget it later? You'll get a recovery key next to get back in.</p>
       <div class="error" id="setupErr"></div>
       <button class="primary" style="width:100%;margin-top:6px" type="submit">Create vault</button>
     </form>
@@ -47,6 +46,7 @@
   <div class="card narrow">
     <img class="logo" src="icon.svg" alt="">
     <h1>Unlock your vault</h1>
+    <p class="funline unlockline" id="unlockLine"></p>
     <form id="unlockForm" autocomplete="off">
       <label for="unlockPw">Vault password</label>
       <input id="unlockPw" type="password" autocomplete="current-password" required>
@@ -56,8 +56,6 @@
     <button type="button" id="bioUnlockBtn" class="hidden" style="width:100%;margin-top:10px">Unlock with fingerprint / face</button>
     <button type="button" id="forgotBtn" class="linkish">Forgot your vault password?</button>
     <div id="forgotBox" class="forgot hidden">
-      <button type="button" id="showHintBtn" class="hidden" style="width:100%;margin-bottom:8px">Show password hint</button>
-      <div id="hintBox" class="hidden"><strong>Your hint</strong><p id="hintText"></p></div>
       <p class="muted" id="forgotText"></p>
       <button type="button" class="primary hidden" id="useRecoveryBtn" style="width:100%">Use my recovery key</button>
     </div>
@@ -70,7 +68,6 @@
     <div class="row between">
       <h1><img class="mini" src="icon.svg" alt="">NandNest</h1>
       <div class="row">
-        <button class="small" id="genBtn" type="button">Generator</button>
         <button class="small" id="syncBadge" type="button" title="Sync">Sync off</button>
         <button class="small" id="themeBtn" type="button">Theme</button>
         <button class="small" id="menuBtn" type="button">Menu</button>
@@ -162,12 +159,14 @@
     <div id="menuHome" class="mlist">
       <button type="button" class="mrow" id="openTabBtn" data-icon="tab"><b>Open NandNest in a full tab</b></button>
       <button type="button" class="mrow" id="healthBtn" data-icon="health"><b>Password health check</b><small>Find weak, reused or leaked passwords</small></button>
+      <button type="button" class="mrow" id="genBtn" data-icon="dice"><b>Password generator</b><small>Make a strong random password</small></button>
       <button type="button" class="mrow" data-panel="syncPanel" data-icon="sync"><b>Sync between devices</b><small id="syncRowSub">Use the same vault on phone and computer</small></button>
       <button type="button" class="mrow" data-panel="afSection" data-icon="apps"><b>Autofill in apps</b><small>Fill logins in other apps</small></button>
       <button type="button" class="mrow" data-panel="bioSection" data-icon="finger"><b>Fingerprint unlock</b><small id="bioRowSub">Unlock without typing</small></button>
-      <button type="button" class="mrow" data-panel="rkSection" data-icon="life"><b>Recovery key &amp; hint</b><small id="rkRowSub">In case you forget your vault password</small></button>
+      <button type="button" class="mrow" data-panel="rkSection" data-icon="life"><b>Recovery key</b><small id="rkRowSub">In case you forget your vault password</small></button>
       <button type="button" class="mrow" data-panel="backupPanel" data-icon="backup"><b>Backup &amp; import</b><small>Save a copy, or bring logins from Chrome</small></button>
       <button type="button" class="mrow" data-panel="themePanel" data-icon="theme"><b>Appearance</b><small id="themeRowSub">Light or dark</small></button>
+      <button type="button" class="mrow" id="tourBtn" data-icon="help"><b>How NandNest works</b><small>A quick tour of the basics</small></button>
       <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Security</b><small>Change vault password, erase vault</small></button>
       <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b><small>NandNest also locks itself after 5 minutes</small></button>
     </div>
@@ -191,11 +190,10 @@
         <button type="button" class="danger hidden" id="bioOffBtn">Turn off on this device</button>
       </div>
     </div>
-    <div id="rkSection" class="mpanel hidden" data-title="Recovery key &amp; hint">
+    <div id="rkSection" class="mpanel hidden" data-title="Recovery key">
       <p class="muted" id="rkInfo"></p>
       <div class="row wrapflex">
         <button type="button" class="primary" id="rkBtn">Set up recovery key</button>
-        <button type="button" id="hintBtn">Change hint</button>
       </div>
     </div>
     <div id="backupPanel" class="mpanel hidden" data-title="Backup &amp; import">
@@ -250,8 +248,6 @@
     <div class="strength"><div id="recStrength"></div></div>
     <label for="recNew2">Type it again</label>
     <input id="recNew2" type="password" required autocomplete="new-password">
-    <label for="recHint">New hint (optional)</label>
-    <input id="recHint" type="text" maxlength="120" autocomplete="off">
     <div class="error" id="recErr"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px">
       <button type="button" id="recCancel">Cancel</button>
@@ -264,11 +260,6 @@
   <form id="rkForm" class="card" method="dialog" autocomplete="off">
     <h2 id="rkTitle">Recovery key</h2>
     <p class="muted" id="rkText"></p>
-    <div id="rkHintWrap">
-      <label for="rkHint">Password hint (optional)</label>
-      <input id="rkHint" type="text" maxlength="120" autocomplete="off" placeholder="A clue only you would understand">
-      <p class="muted small-note">Anyone holding your device can read the hint. Never put the password itself here.</p>
-    </div>
     <label for="rkPw">Your vault password</label>
     <input id="rkPw" type="password" required autocomplete="current-password">
     <div class="error" id="rkErr"></div>

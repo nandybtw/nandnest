@@ -13,7 +13,7 @@
 const STORE_KEY = "myvault.v1";
 const KDF_ITERATIONS = 600000;
 const AUTO_LOCK_MS = 5 * 60 * 1000;
-const CLIPBOARD_CLEAR_MS = 30 * 1000;
+const CLIPBOARD_CLEAR_MS = 100 * 1000;
 const enc = new TextEncoder(), dec = new TextDecoder();
 // ---------- crypto ----------
 const b64 = {
@@ -35,6 +35,8 @@ if (typeof document !== "undefined") { applyTheme(); if (window.matchMedia) matc
 // In the extension the raw key bytes are handed to the background worker (chrome.storage.session,
 // memory only, cleared when the browser closes) so it can fill and save logins while unlocked.
 const IS_EXT = typeof chrome !== "undefined" && !!(chrome.runtime && chrome.runtime.id && chrome.storage);
+// Low-end phones get "lite glass" (no blur on list cards) so scrolling stays smooth.
+try { const m = navigator.deviceMemory, c = navigator.hardwareConcurrency; if ((m && m <= 2) || (c && c <= 4) || /[?&]lite=1/.test(location.search)) document.documentElement.classList.add("lite"); } catch {}
 const IS_ANDROID = typeof NandNestAndroid !== "undefined"; // the Android app (WebView bridge)
 const RAW = new WeakMap();
 async function keyFromRaw(raw) {
@@ -89,8 +91,7 @@ async function encryptVault(key, salt, iterations, data) {
   const aad = enc.encode(JSON.stringify([header.app, header.v, header.kdf, header.iter, header.salt]));
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, enc.encode(JSON.stringify(data)));
   const out = { ...header, ct: b64.to(ct) };
-  // Readable while locked: the optional hint and the recovery-wrapped key (both outside the AAD on purpose).
-  if (data.keyMeta?.hint) out.hint = String(data.keyMeta.hint).slice(0, 120);
+  // Readable while locked: the recovery-wrapped key (outside the AAD on purpose). Hints were removed (2026-12-15).
   if (data.keyMeta?.rk) out.rk = data.keyMeta.rk;
   return out;
 }

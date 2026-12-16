@@ -22,7 +22,7 @@ jobs:
         with:
           gradle-version: "8.14.3"
       - name: Copy the web app into the Android app
-        run: mkdir -p android/app/src/main/assets && cp index.html app.css core.js app.js icon.svg android/app/src/main/assets/
+        run: mkdir -p android/app/src/main/assets && cp index.html app.css core.js app.js icon.svg android/app/src/main/assets/ && cp -r fonts android/app/src/main/assets/
       - name: Signing key
         env:
           KS: ${{ secrets.NANDNEST_KEYSTORE_B64 }}
