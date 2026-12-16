@@ -1349,7 +1349,13 @@ function startTour() {
     { el: () => $("addBtn"), title: "Save a login", text: "Tap + Add to save a new username and password. NandNest remembers it so you don't have to." },
     { el: () => document.querySelector("#list .swipe"), title: "Copy in one tap", text: "Tap Copy password, then paste it where you log in. Shortcut: swipe a login right to copy, or left to edit.", nudge: true },
     { el: () => document.querySelector("#list .item .star"), title: "Star your favourites", text: "Starred logins stay near the top, so the ones you use most are always close." },
-    { el: () => $("menuBtn"), title: "Everything else lives here", text: "Sync with your other devices, check password health, make strong passwords, back up, and more." },
+    { el: () => $("syncBadge"), title: "Use it on all your devices", text: syncIsOn(session?.data)
+        ? "Sync is on. To add your phone or laptop, open Menu → Sync between devices → Link a new device, and scan the QR code with NandNest there."
+        : "Tap here and Turn on sync (one tap, no account). Then Link a new device shows a QR code: scan it with NandNest on your phone or laptop." },
+    { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Your logins are locked with your vault password, and nobody else can open them, not even us. Forget it? Only your recovery key gets you back in, so keep it safe. NandNest locks itself after 5 minutes." },
+    { el: () => $("menuBtn"), title: "Everything else lives here", text: IS_ANDROID
+        ? "Turn on Autofill in apps to fill logins inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
+        : "Check password health, make strong passwords, download a backup, and replay this tour any time." },
   ].filter(s => s.el());
   if (!steps.length) return;
   window.scrollTo(0, 0);
