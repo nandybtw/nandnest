@@ -463,6 +463,7 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .linkcard, .joincard { max-width: 380px; margin: 0 auto; }
 .qrbox { width: min(240px, 70vw); aspect-ratio: 1; margin: 6px auto 0; padding: 10px; background: #fff; border: 2px solid var(--gold); border-radius: 16px; display: grid; place-items: center; transition: opacity .3s, filter .3s; }
 .qrbox svg { width: 100%; height: 100%; display: block; stroke: none; }
+:root:not([data-theme="dark"]) .qrbox { border-color: #800404; }
 .qrbox.expired { opacity: .25; filter: blur(3px); }
 .qrwait { color: #7b6466; font-size: .9rem; text-align: center; padding: 10px; }
 .paircode { text-align: center; font: 700 1.9rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; color: var(--accent); margin: 2px 0 6px; user-select: all; }
