@@ -115,7 +115,38 @@ const sameKdf = (blob, s) => blob.salt === b64.to(s.salt) && blob.iter === s.ite
 function canon(d) {
   const e = [...(d.entries || [])].sort((a, b) => a.id < b.id ? -1 : 1);
   const del = Object.keys(d.deleted || {}).sort().map(k => [k, d.deleted[k]]);
-  return JSON.stringify([e, del]);
+  const bin = [...(d.bin || [])].sort((a, b) => a.id < b.id ? -1 : 1);
+  const pur = Object.keys(d.purged || {}).sort().map(k => [k, d.purged[k]]);
+  return JSON.stringify([e, del, bin, pur]);
+}
+const BIN_DAYS = 30;
+// Move a login to the recycle bin (it syncs as deleted, and the bin copy can be restored for 30 days).
+function binEntry(data, id) {
+  const x = (data.entries || []).find(e => e.id === id); if (!x) return null;
+  const now = new Date().toISOString();
+  data.entries = data.entries.filter(e => e.id !== id);
+  (data.deleted ||= {})[id] = now;
+  (data.bin ||= []).push({ ...x, binned: now });
+  return x;
+}
+function restoreEntry(data, id) {
+  const x = (data.bin || []).find(e => e.id === id); if (!x) return null;
+  const { binned, ...rest } = x;
+  data.bin = data.bin.filter(e => e.id !== id);
+  const back = { ...rest, updated: new Date().toISOString() };
+  (data.entries ||= []).push(back);
+  return back;
+}
+function purgeBin(data, ids) {
+  const now = new Date().toISOString(), set = new Set(ids || (data.bin || []).map(x => x.id));
+  for (const id of set) (data.purged ||= {})[id] = now;
+  data.bin = (data.bin || []).filter(x => !set.has(x.id));
+}
+// Logins older than 30 days in the bin are removed for good. Returns true if anything changed.
+function expireBin(data) {
+  const cut = Date.now() - BIN_DAYS * 864e5, old = (data.bin || []).filter(x => Date.parse(x.binned || 0) < cut).map(x => x.id);
+  if (old.length) purgeBin(data, old);
+  return old.length > 0;
 }
 function mergeData(local, remote) {
   const deleted = { ...(remote.deleted || {}) };
@@ -126,7 +157,15 @@ function mergeData(local, remote) {
     if (!cur || (x.updated || "") > (cur.updated || "")) byId.set(x.id, x);
   }
   const entries = [...byId.values()].filter(x => !(deleted[x.id] && deleted[x.id] >= (x.updated || "")));
-  const merged = { ...remote, ...local, entries, deleted };
+  // Recycle bin: deleted logins wait here 30 days. Newest "binned" time wins; a restore (login back in entries,
+  // edited after it was binned) or an "empty bin" (purged marker) takes it out on every device.
+  const purged = { ...(remote.purged || {}) };
+  for (const [id, t] of Object.entries(local.purged || {})) if (!purged[id] || t > purged[id]) purged[id] = t;
+  const binById = new Map();
+  for (const x of [...(remote.bin || []), ...(local.bin || [])]) { const cur = binById.get(x.id); if (!cur || (x.binned || "") > (cur.binned || "")) binById.set(x.id, x); }
+  const live = new Map(entries.map(x => [x.id, x.updated || ""]));
+  const bin = [...binById.values()].filter(x => !(purged[x.id] && purged[x.id] >= (x.binned || "")) && !(live.has(x.id) && live.get(x.id) > (x.binned || "")));
+  const merged = { ...remote, ...local, entries, deleted, bin, purged };
   const km = [local.keyMeta, remote.keyMeta].filter(Boolean).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""))[0];
   if (km) merged.keyMeta = km;
   return { merged, localChanged: canon(merged) !== canon(local), remoteChanged: canon(merged) !== canon(remote) };

@@ -54,7 +54,10 @@ function show(view) {
   if (focus) setTimeout(() => $(focus).focus(), 50);
 }
 function haptic(ms = 12) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} }
-function toast(msg) { const t = $("toast"); const [a, b] = String(msg).split("\n"); t.textContent = ""; const m = document.createElement("span"); m.className = "tmsg"; m.textContent = a; if (b) { const sm = document.createElement("small"); sm.textContent = b; m.appendChild(sm); } t.appendChild(m); t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
+function toast(msg, action) { const t = $("toast"); const [a, b] = String(msg).split("\n"); t.textContent = ""; const m = document.createElement("span"); m.className = "tmsg"; m.textContent = a; if (b) { const sm = document.createElement("small"); sm.textContent = b; m.appendChild(sm); } t.appendChild(m);
+  t.classList.toggle("hasact", !!action);
+  if (action) { const u = document.createElement("button"); u.type = "button"; u.className = "tact"; u.textContent = action.label; u.onclick = () => { clearTimeout(toast.t); t.classList.remove("show"); action.fn(); }; t.appendChild(u); }
+  t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), action ? 5000 : 2200); }
 function confirmBox(title, text, yesLabel = "Yes", noLabel = "Cancel") {
   return new Promise(res => {
     $("confirmTitle").textContent = title; $("confirmText").textContent = text; $("confirmYes").textContent = yesLabel; $("confirmNo").textContent = noLabel;
@@ -118,6 +121,7 @@ async function openVault() {
   }
   if (IS_EXT) await extOpened();
   if (IS_ANDROID) await androidOpened();
+  if (expireBin(session.data)) persist();
   show("vaultView"); render(); bumpLock(); haptic(20); scheduleNestBubble();
   if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
   setSyncBadge(syncIsOn(session.data) ? "idle" : "off");
@@ -152,6 +156,7 @@ const ICON = {
   moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
 function iconButton(el, icon, label, shortLabel) { el.innerHTML = ICON[icon] + '<span class="lbl"></span>'; el.querySelector(".lbl").textContent = shortLabel || label; el.title = label; el.setAttribute("aria-label", label); }
@@ -260,8 +265,9 @@ function menuShow(panel) {
   const shown = panel ? $(panel) : $("menuHome"); shown.classList.remove("slide"); void shown.offsetWidth; shown.classList.add("slide");
   if (panel === "rkSection") rkRefresh();
   if (panel === "themePanel") paintThemeSeg();
+  if (panel === "binPanel") renderBin();
 }
-function openMenu(panel) { rkRefresh(); paintThemeSeg(); menuShow(panel || null); if (!$("menuDlg").open) $("menuDlg").showModal(); }
+function openMenu(panel) { rkRefresh(); paintThemeSeg(); paintBinRow(); menuShow(panel || null); if (!$("menuDlg").open) $("menuDlg").showModal(); }
 $("menuBack").onclick = () => menuShow(null);
 // ---------- light / dark ----------
 function paintThemeBtn() { const dark = document.documentElement.dataset.theme === "dark"; iconButton($("themeBtn"), dark ? "theme" : "moon", dark ? "Switch to light mode" : "Switch to dark mode"); }
@@ -511,11 +517,53 @@ $("entryForm").addEventListener("submit", async (e) => {
   await persist(); $("entryDlg").close(); render(); toast(pick(SAVED_LINES));
 });
 $("entryDelete").onclick = async () => {
-  const x = session.data.entries.find(e => e.id === editingId);
-  if (!(await confirmBox("Delete this login?", `"${x.site}" will be removed from your vault.`, "Delete"))) return;
-  session.data.entries = session.data.entries.filter(e => e.id !== editingId);
-  (session.data.deleted ||= {})[editingId] = new Date().toISOString();
-  await persist(); $("entryDlg").close(); render(); toast(pick(DELETED_LINES));
+  const id = editingId; $("entryDlg").close(); askDelete(id);
+};
+
+// ---------- delete (long-press on phones, right-click on computers) + recycle bin ----------
+let delId = null;
+const VOID_LINES = ["Stare into the Void long enough and it stares back. 👁️", "Where logins go to think about what they did.", "The Void forgets in 30 days. Unlike your ex.", "It's quiet in here. Too quiet.", "Every login gets a second chance. Even that one."];
+const VOID_EMPTY_LINES = ["The Void is empty. Even the Void needs a break. 🕳️", "Nothing here. Just vibes and darkness.", "Empty. The Void is hungry, but you're not feeding it."];
+const RESTORE_LINES = ["is back from the Void. Welcome home! 🪺", "escaped the Void. Legend.", "has returned. The Void is furious."];
+const PURGE_LINES = ["The Void has eaten. Fresh start. ✨", "Gone for good. The Void says thanks.", "Bin emptied. Not even we can bring those back."];
+function askDelete(id) {
+  const x = session?.data.entries.find(e => e.id === id); if (!x) return;
+  if ($("delDlg").open) return;
+  delId = id; haptic(25);
+  $("delTitle").textContent = `Send ${x.site || "this login"} to the Void?`;
+  $("delDlg").showModal();
+}
+$("delYes").onclick = async () => {
+  const id = delId; delId = null; $("delDlg").close();
+  const x = binEntry(session.data, id); if (!x) return;
+  await persist(); render(); paintBinRow(); haptic(30);
+  toast(pick(DELETED_LINES) + "\nSent to the Void for 30 days", { label: "Undo", fn: async () => { restoreEntry(session.data, id); await persist(); render(); paintBinRow(); toast("Pulled back from the Void. Crisis averted. 😮‍💨"); } });
+};
+$("delNo").onclick = () => { delId = null; $("delDlg").close(); };
+function letterIcon(x) { const av = document.createElement("div"); av.className = "avatar"; av.textContent = ((x.site || "").trim()[0] || "?").toUpperCase(); av.style.background = avatarColor(x.site || ""); return av; }
+function binLeft(x) { return Math.max(1, BIN_DAYS - Math.floor((Date.now() - Date.parse(x.binned)) / 864e5)); }
+function paintBinRow() {
+  const n = (session?.data.bin || []).length;
+  $("binRowSub").textContent = n ? `Recycle bin · ${n} ${n === 1 ? "login" : "logins"} waiting` : "Recycle bin · deleted logins wait 30 days";
+}
+function renderBin() {
+  const bin = [...(session?.data.bin || [])].sort((a, b) => (b.binned || "").localeCompare(a.binned || ""));
+  $("binEmpty").classList.toggle("hidden", bin.length > 0); $("binEmpty").textContent = pick(VOID_EMPTY_LINES, $("binEmpty").textContent); $("voidLine").textContent = pick(VOID_LINES, $("voidLine").textContent); $("voidLine").classList.toggle("hidden", !bin.length); $("binEmptyBtn").classList.toggle("hidden", !bin.length);
+  $("binList").replaceChildren(...bin.map(x => {
+    const row = document.createElement("div"); row.className = "binrow";
+    const t = document.createElement("div"); t.className = "bintxt";
+    const b = document.createElement("b"); b.textContent = x.site || "(no name)";
+    const sm = document.createElement("small"); const left = binLeft(x); sm.textContent = (x.user ? x.user + " · " : "") + `${left} ${left === 1 ? "day" : "days"} left`;
+    t.append(b, sm);
+    const rb = document.createElement("button"); rb.type = "button"; rb.className = "small"; rb.textContent = "Restore";
+    rb.onclick = async () => { restoreEntry(session.data, x.id); await persist(); render(); renderBin(); paintBinRow(); haptic(15); toast(`${x.site} ${pick(RESTORE_LINES)}`); };
+    row.append(letterIcon(x), t, rb); return row;
+  }));
+}
+$("binEmptyBtn").onclick = async () => {
+  const n = (session.data.bin || []).length;
+  if (!(await confirmBox("Feed the Void?", `${n} ${n === 1 ? "login" : "logins"} will be deleted for good, on all your synced devices. Nobody can bring them back, not even us.`, "Empty the Void"))) return;
+  purgeBin(session.data); await persist(); renderBin(); paintBinRow(); toast(pick(PURGE_LINES));
 };
 
 // ---------- generator ----------
@@ -1361,6 +1409,17 @@ function swipeable(el, x) {
     mode = null;
   };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  // Long-press (touch) or right-click (mouse) a login to delete it.
+  let lp = null;
+  const lpStop = () => { clearTimeout(lp); lp = null; el.classList.remove("pressing"); };
+  el.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" || e.button) return;
+    lpStop(); el.classList.add("pressing");
+    lp = setTimeout(() => { lp = null; el.classList.remove("pressing"); if (mode) return; mode = "press"; const click = ev => { ev.stopPropagation(); ev.preventDefault(); }; el.addEventListener("click", click, { capture: true, once: true }); setTimeout(() => el.removeEventListener("click", click, true), 600); askDelete(x.id); }, 550);
+  });
+  el.addEventListener("pointermove", e => { if (lp && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) lpStop(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => el.addEventListener(ev, lpStop));
+  el.addEventListener("contextmenu", e => { e.preventDefault(); if (mode === "swipe") return; lpStop(); if (e.pointerType !== "touch" && !(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) askDelete(x.id); });
   return wrap;
 }
 
