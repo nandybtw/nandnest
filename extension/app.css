@@ -451,3 +451,102 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 /* unlock line: softer, with room around it */
 .unlockline.funline { margin: 8px auto 20px; max-width: 30ch; font-weight: 500 !important; font-size: .92rem; line-height: 1.4; color: rgba(128,4,4,.75); }
 :root[data-theme="dark"] .unlockline.funline { color: rgba(227,191,79,.78); }
+
+/* ---------- Easy sync: Turn on sync, Link a new device (QR + code), Get my vault from sync ---------- */
+.center-t { text-align: center; }
+.syncstate { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--soft, rgba(128,4,4,.05)); border: 1px solid var(--line); margin-bottom: 4px; }
+.syncstate b { font-weight: 600; color: var(--muted); }
+.syncstate b[data-state="on"] { color: var(--ok); }
+.syncstate b[data-state="error"] { color: var(--danger); }
+.synccol { display: grid; gap: 10px; margin-top: 12px; }
+.synccol button.linkish { margin-top: 2px; }
+.linkcard, .joincard { max-width: 380px; margin: 0 auto; }
+.qrbox { width: min(240px, 70vw); aspect-ratio: 1; margin: 6px auto 0; padding: 10px; background: #fff; border: 2px solid var(--gold); border-radius: 16px; display: grid; place-items: center; transition: opacity .3s, filter .3s; }
+.qrbox svg { width: 100%; height: 100%; display: block; stroke: none; }
+:root:not([data-theme="dark"]) .qrbox { border-color: #800404; }
+.qrbox.expired { opacity: .25; filter: blur(3px); }
+.qrwait { color: #7b6466; font-size: .9rem; text-align: center; padding: 10px; }
+.paircode { text-align: center; font: 700 1.9rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; color: var(--accent); margin: 2px 0 6px; user-select: all; }
+:root[data-theme="dark"] .paircode { color: #e3bf4f; }
+.scanbox { position: relative; width: 100%; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: linear-gradient(160deg, #2a2a2a, #0d0d0d); }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scanframe { position: absolute; inset: 20%; border: 3px solid var(--gold); border-radius: 16px; box-shadow: 0 0 0 999px rgba(0,0,0,.25); animation: scanpulse 1.8s ease-in-out infinite; }
+@keyframes scanpulse { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .scanframe { animation: none; } }
+.codein { text-align: center; font: 700 1.5rem/1.2 ui-monospace, Menlo, Consolas, monospace !important; letter-spacing: .14em; text-transform: uppercase; }
+.bigcheck { width: 72px; height: 72px; margin: 4px auto 12px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(31,138,76,.35); animation: popin .45s cubic-bezier(.2,1.4,.4,1); }
+.bigcheck svg { width: 40px; height: 40px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes popin { from { transform: scale(.4); opacity: 0; } }
+
+/* ---------- Secret nest: hold the header logo 2s ---------- */
+.logohold { position: relative; display: inline-block; vertical-align: -6px; margin-right: 8px; border-radius: 12px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.logohold .mini { margin-right: 0 !important; vertical-align: top !important; display: block; pointer-events: none; }
+.logohold::after { content: ""; position: absolute; inset: -5px; border-radius: 15px; padding: 3px; pointer-events: none;
+  background: conic-gradient(#f3d27a calc(var(--p, 0) * 1turn), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .15s; }
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+.logohold.holding::after { opacity: 1; animation: holdfill 2s linear forwards; }
+.logohold.holding .mini { transform: scale(.94); transition: transform 2s ease-in; }
+@keyframes holdfill { to { --p: 1; } }
+.nestcard { max-width: 380px; margin: 0 auto; }
+.nestpop { position: relative; width: 84px; height: 84px; margin: 6px auto 14px; }
+.nestpop img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 10px 30px rgba(128,4,4,.35), 0 0 0 3px #d4af37; }
+.nestpop.go img { animation: nestbounce .7s cubic-bezier(.2,1.5,.4,1); }
+@keyframes nestbounce { 0% { transform: scale(.3) rotate(-12deg); opacity: 0; } 60% { transform: scale(1.12) rotate(4deg); opacity: 1; } }
+.nestpop i { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--gold-shine); opacity: 0; }
+.nestpop.go i { animation: spark .9s ease-out .15s forwards; }
+.nestpop i:nth-child(2) { --a: 0deg; } .nestpop i:nth-child(3) { --a: 45deg; } .nestpop i:nth-child(4) { --a: 90deg; } .nestpop i:nth-child(5) { --a: 135deg; }
+.nestpop i:nth-child(6) { --a: 180deg; } .nestpop i:nth-child(7) { --a: 225deg; } .nestpop i:nth-child(8) { --a: 270deg; } .nestpop i:nth-child(9) { --a: 315deg; }
+@keyframes spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-70px) scale(.4); } }
+.neststats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.neststats div { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 12px 8px; }
+.neststats b { display: block; font-size: 1.6rem; line-height: 1.1; color: var(--accent); }
+:root[data-theme="dark"] .neststats b { color: #e3bf4f; }
+.neststats span { font-size: .82rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .nestpop.go img, .nestpop.go i { animation: none; } .logohold.holding .mini { transform: none; } }
+.gamecard { max-width: 380px; margin: 0 auto; }
+.gamescore { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+:root[data-theme="dark"] .gamescore { color: #e3bf4f; }
+#gCanvas { display: block; width: 100%; height: min(460px, 56vh); margin: 10px 0 6px; border-radius: 16px; background: linear-gradient(180deg, var(--soft), transparent); border: 1px solid var(--line); touch-action: none; cursor: pointer; }
+/* hold the whole title, and the comic bubble that hints at it */
+#vaultView .top h1.holdable { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; cursor: default; }
+.nestbubble { position: absolute; left: 2px; top: calc(100% + 12px); z-index: 5; white-space: nowrap; font-size: .88rem; font-weight: 800; line-height: 1.2; letter-spacing: 0; color: #800404; background: #fff;
+  border: 2.5px solid #d4af37; border-radius: 16px; padding: 8px 13px; box-shadow: 3px 4px 0 #800404; transform-origin: 18px -10px; animation: bubblein .5s cubic-bezier(.2,1.6,.4,1); }
+.nestbubble::before { content: ""; position: absolute; left: 14px; top: -11px; width: 16px; height: 16px; background: #fff; border-left: 2.5px solid #d4af37; border-top: 2.5px solid #d4af37; transform: rotate(45deg) skew(8deg, 8deg); border-radius: 3px 0 0 0; }
+:root[data-theme="dark"] .nestbubble { background: #1a1305; color: #f3d27a; box-shadow: 3px 4px 0 #d4af37; }
+:root[data-theme="dark"] .nestbubble::before { background: #1a1305; }
+.nestbubble.out { animation: bubbleout .25s ease-in forwards; }
+@keyframes bubblein { 0% { transform: scale(0) rotate(-12deg); } 100% { transform: scale(1) rotate(-3deg); } }
+@keyframes bubbleout { to { transform: scale(0) rotate(8deg); opacity: 0; } }
+.nestbubble { transform: rotate(-3deg); }
+.logohold.wiggle .mini { animation: wiggle 1.1s ease-in-out 3; }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-14deg) scale(1.08); } 30% { transform: rotate(11deg) scale(1.08); } 45% { transform: rotate(-7deg); } 60% { transform: rotate(4deg); } 75% { transform: rotate(0) translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .nestbubble, .nestbubble.out, .logohold.wiggle .mini { animation: none; } }
+.gmute { min-height: 32px; padding: 2px 8px; font-size: 1rem; border-radius: 10px; }
+#gMsg { min-height: 3.9em; margin: 4px 0 8px; display: flex; align-items: center; justify-content: center; }
+
+.glives { display: inline-flex; gap: 3px; align-items: center; }
+.glives img { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 6px rgba(212,175,55,.8); animation: lifepop .35s cubic-bezier(.3,1.6,.5,1); }
+@keyframes lifepop { from { transform: scale(0); } to { transform: scale(1); } }
+
+@keyframes teaserIn { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+.tour-tip.mid { top: 0 !important; bottom: 0 !important; height: fit-content; margin: auto; }
+.tour-tip.teaser p { padding: 10px 12px; border-radius: 12px; font-weight: 700; color: #800404; background: rgba(212,175,55,.16); border: 1px dashed rgba(212,175,55,.75); }
+:root[data-theme="dark"] .tour-tip.teaser p { color: #f3d27a; }
+.tour-skip[hidden] { display: none; }
+.nestprize { text-align: left; margin: 4px 0 10px; padding: 12px 14px; border-radius: 14px; background: rgba(212,175,55,.14); border: 1px dashed rgba(212,175,55,.7); font-size: .92rem; line-height: 1.45; }
+.nestprize p { margin: 0 0 6px; }
+.nestprize .small-note { margin: 0; font-weight: 700; color: #800404; }
+:root[data-theme="dark"] .nestprize .small-note { color: #f3d27a; }
+.tour-next { margin-left: auto; }
+.synclast { display: flex; align-items: center; gap: 9px; margin: 2px 0 8px; padding-left: 6px; font-weight: 700; font-size: .92rem; }
+.synclast i { width: 9px; height: 9px; border-radius: 50%; background: #1f8a4c; box-shadow: 0 0 0 4px rgba(31,138,76,.16); flex: none; }
+.synclast[data-state="busy"] i { background: #d4af37; box-shadow: 0 0 0 4px rgba(212,175,55,.2); animation: syncpulse 1s ease-in-out infinite; }
+.synclast[data-state="offline"] i { background: #e08a1e; box-shadow: 0 0 0 4px rgba(224,138,30,.18); }
+.synclast[data-state="error"] i { background: #d63a2f; box-shadow: 0 0 0 4px rgba(214,58,47,.18); }
+@keyframes syncpulse { 50% { transform: scale(.7); opacity: .6; } }
+/* Egg Bounce redraws every frame: no live blur behind/inside the game sheet, so it stays at 60fps on any phone */
+#gameDlg, #gameDlg *, #gameDlg::backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+#gameDlg::backdrop { background: rgba(30,6,8,.55); }
+:root[data-theme="light"] #gameDlg { background: #fffaf7 !important; }
+:root[data-theme="dark"] #gameDlg { background: #181818 !important; }
