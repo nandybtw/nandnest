@@ -1522,7 +1522,7 @@ const sfx = (() => {
 (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
-  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, hintsLeft = 2, lifeIn = 5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
+  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, weakIn = 3, hintsLeft = 2, lifeIn = 5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
   const WEAK = ["123456", "password", "qwerty", "iloveyou", "abc123", "111111", "admin"];
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const logo = new Image(); logo.onerror = () => { if (!logo.src.endsWith(".svg")) logo.src = "icon.svg"; }; logo.src = "icon-192.png"; // the NandNest logo is the "energy": catch it for an extra life
@@ -1535,7 +1535,7 @@ const sfx = (() => {
   function reset() {
     egg = { x: W / 2, y: H * 0.25, vx: (Math.random() < .5 ? -1 : 1) * 90, vy: 0, r: 18, spin: 0 };
     nest = { x: W / 2, w: 92, base: 92, h: 18, y: H - 34 };
-    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; hintsLeft = 2; lifeIn = 5; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
+    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; weakIn = 3; hintsLeft = 2; lifeIn = 5; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
   }
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   function burst(n) {
@@ -1550,16 +1550,16 @@ const sfx = (() => {
     cx.globalAlpha = 1;
     // things floating in the air: keys and padlocks to catch, weak passwords to dodge
     for (const k of tokens) {
-      const y = k.y + Math.sin(k.ph) * 6;
+      const y = k.type === "weak" ? k.y : k.y + Math.sin(k.ph) * 6;
       if (k.type === "weak") {
         cx.font = "700 13px system-ui, sans-serif"; const w = cx.measureText(k.label).width + 18;
         cx.fillStyle = dark ? "#3a0d0d" : "#fde3e0"; cx.strokeStyle = "#d63a2f"; cx.lineWidth = 2;
         cx.beginPath(); cx.roundRect(k.x - w / 2, y - 13, w, 26, 13); cx.fill(); cx.stroke();
         cx.fillStyle = "#d63a2f"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(k.label, k.x, y + 1);
-        if (k.hint) { // "Tap to fix!" bubble under the first weak passwords of a game
+        if (k.hint) { // "Dodge it!" tag on the first weak passwords of a game
           const a = .75 + Math.sin(k.ph * 3) * .25; cx.globalAlpha = a; cx.font = "800 12px system-ui, sans-serif";
-          const hw = cx.measureText("👆 Tap to fix!").width + 14; cx.fillStyle = "#d4af37"; cx.beginPath(); cx.roundRect(k.x - hw / 2, y + 17, hw, 20, 10); cx.fill();
-          cx.fillStyle = "#1a1305"; cx.fillText("👆 Tap to fix!", k.x, y + 28); cx.globalAlpha = 1;
+          const hw = cx.measureText("⚠️ Dodge it!").width + 14; cx.fillStyle = "#d4af37"; cx.beginPath(); cx.roundRect(k.x - hw / 2, y - 39, hw, 20, 10); cx.fill();
+          cx.fillStyle = "#1a1305"; cx.fillText("⚠️ Dodge it!", k.x, y - 28); cx.globalAlpha = 1;
         }
         k.r = w / 2;
       } else if (k.type === "logo") {
@@ -1620,16 +1620,36 @@ const sfx = (() => {
       spawnIn -= dt; lifeIn -= dt;
       // the NandNest logo (extra life): first at 5 seconds, then every 10 seconds
       if (lifeIn <= 0) { lifeIn = 10; const from = Math.random() < .5 ? -1 : 1; tokens.push({ type: "logo", x: from < 0 ? -30 : W + 30, y: 60 + Math.random() * (H * .35), vx: -from * (55 + Math.random() * 25), r: 20, ph: 0 }); }
-      if (spawnIn <= 0 && tokens.length < 3) {
-        const r = Math.random(), from = Math.random() < .5 ? -1 : 1;
-        const type = r < .6 ? "key" : "weak";
-        const hint = type === "weak" && hintsLeft > 0 && (hintsLeft--, true);
-        tokens.push({ type, hint, label: WEAK[Math.floor(Math.random() * WEAK.length)], x: from < 0 ? -30 : W + 30, y: 50 + Math.random() * (H * .45), vx: -from * (40 + Math.random() * 40 + score * 1.5), r: 16, ph: Math.random() * 6 });
-        spawnIn = Math.max(.9, 2.4 - score * .03) + Math.random();
+      // keys float across for the egg to hit
+      if (spawnIn <= 0 && tokens.filter(k => k.type === "key").length < 2) {
+        const from = Math.random() < .5 ? -1 : 1;
+        tokens.push({ type: "key", x: from < 0 ? -30 : W + 30, y: 50 + Math.random() * (H * .45), vx: -from * (40 + Math.random() * 40 + score * 1.5), r: 16, ph: Math.random() * 6 });
+        spawnIn = Math.max(1.2, 2.6 - score * .03) + Math.random();
+      }
+      // weak passwords RAIN DOWN at your nest: slide away to dodge them
+      weakIn -= dt;
+      if (weakIn <= 0 && tokens.filter(k => k.type === "weak").length < 2) {
+        const hint = hintsLeft > 0 && (hintsLeft--, true);
+        tokens.push({ type: "weak", hint, label: WEAK[Math.floor(Math.random() * WEAK.length)], x: 40 + Math.random() * (W - 80), y: -20, vx: 0, vy: 105 + Math.min(score, 40) * 3, r: 16, ph: 0 });
+        weakIn = Math.max(1.3, 3.2 - score * .04) + Math.random() * .8;
       }
       for (const k of tokens) {
-        k.x += k.vx * dt; k.ph += dt * 3;
-        const ky = k.y + Math.sin(k.ph) * 6, hit = k.type === "weak" ? Math.abs(e.x - k.x) < k.r + e.r * .6 && Math.abs(e.y - ky) < 13 + e.r * .8 : Math.hypot(e.x - k.x, e.y - ky) < k.r + e.r;
+        k.ph += dt * 3;
+        if (k.type === "weak") {
+          k.y += k.vy * dt;
+          const n = nest, landed = k.y + 13 >= n.y - 2 && k.y - 13 <= n.y + 16 && Math.abs(k.x - n.x) < n.w / 2 + k.r * .7;
+          if (landed) {
+            k.gone = true; score = Math.max(0, score - 5); shrinkT = 4; $("gScore").textContent = score;
+            pops.push({ text: `"${k.label}" got in! −5`, x: Math.max(80, Math.min(W - 80, k.x)), y: n.y - 30, t: 1.3, bad: true }); haptic(50); sfx.weak();
+            for (let j = 0; j < 10; j++) crumbs.push({ x: k.x, y: n.y, vx: (Math.random() - .5) * 220, vy: -Math.random() * 200, t: 1 });
+          } else if (k.y > n.y + 30) {
+            k.gone = true; score += 1; $("gScore").textContent = score;
+            pops.push({ text: "Dodged! +1", x: Math.max(60, Math.min(W - 60, k.x)), y: H - 60, t: .9 }); sfx.fix();
+          }
+          continue;
+        }
+        k.x += k.vx * dt;
+        const ky = k.y + Math.sin(k.ph) * 6, hit = Math.hypot(e.x - k.x, e.y - ky) < k.r + e.r;
         if (!hit) continue;
         k.gone = true;
         if (k.type === "key") { score += 3; pops.push({ text: "+3 🔑", x: k.x, y: ky, t: 1 }); haptic(15); sfx.key(); }
@@ -1638,7 +1658,6 @@ const sfx = (() => {
           pops.push({ text: full ? "⚡ Fully charged! +5" : "⚡ Extra life! +5", x: Math.max(110, Math.min(W - 110, k.x)), y: ky, t: 1.4 }); haptic(25); sfx.lock();
           for (let j = 0; j < 16; j++) crumbs.push({ x: k.x, y: ky, vx: (Math.random() - .5) * 320, vy: (Math.random() - .5) * 320, t: 1.2 });
         }
-        else { score = Math.max(0, score - 5); shrinkT = 4; pops.push({ text: `"${k.label}"? Weak! −5`, x: k.x, y: ky, t: 1.3, bad: true }); haptic(50); sfx.weak(); }
         $("gScore").textContent = score;
         for (let j = 0; j < 10; j++) crumbs.push({ x: k.x, y: ky, vx: (Math.random() - .5) * 220, vy: (Math.random() - .5) * 220, t: 1 });
       }
@@ -1667,22 +1686,12 @@ const sfx = (() => {
   }
   function start() { sfx.wake(); sfx.start(); reset(); state = "play"; $("gMsg").textContent = "Keep it up!"; }
   const moveTo = (clientX) => { const r = cv.getBoundingClientRect(); nest.x = Math.max(nest.w / 2, Math.min(W - nest.w / 2, clientX - r.left)); };
-  // Tap a weak password to fix it: it turns into a key you can catch.
-  function fixWeak(clientX, clientY) {
-    const r = cv.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
-    const k = tokens.find(k => k.type === "weak" && Math.abs(x - k.x) < k.r + 14 && (y - (k.y + Math.sin(k.ph) * 6)) > -28 && (y - (k.y + Math.sin(k.ph) * 6)) < (k.hint ? 42 : 28));
-    if (!k) return false;
-    k.type = "key"; k.r = 16; k.vx *= .6; score += 1; $("gScore").textContent = score;
-    pops.push({ text: "Fixed! +1 💪", x: k.x, y: k.y, t: 1 }); haptic(12); sfx.fix();
-    for (let j = 0; j < 8; j++) crumbs.push({ x: k.x, y: k.y, vx: (Math.random() - .5) * 200, vy: (Math.random() - .5) * 200, t: 1 });
-    return true;
-  }
-  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") return start(), moveTo(e.clientX); if (!fixWeak(e.clientX, e.clientY)) moveTo(e.clientX); });
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") return start(), moveTo(e.clientX); moveTo(e.clientX); });
   cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
   addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === "ArrowLeft") nest.x = Math.max(nest.w / 2, nest.x - 28); if (e.key === "ArrowRight") nest.x = Math.min(W - nest.w / 2, nest.x + 28); });
   $("gameBtn").onclick = () => {
     $("nestDlg").close(); $("gameDlg").showModal();
-    requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = "Tap to start. Bounce the egg into 🔑 keys. Catch the glowing NandNest logo for an extra life. Tap weak passwords to fix them. Tip: hit the egg with the nest's edge to steer it."; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
+    requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = "Tap to start. Bounce the egg into 🔑 keys. Catch the glowing NandNest logo for an extra life. Weak passwords fall from the sky: slide your nest away from them! Tip: hit the egg with the nest's edge to steer it."; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
   };
   $("gameClose").onclick = () => $("gameDlg").close();
   const paintMute = () => { $("gMute").textContent = sfx.muted ? "🔇" : "🔊"; $("gMute").setAttribute("aria-label", sfx.muted ? "Sound off" : "Sound on"); };
