@@ -545,3 +545,8 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .synclast[data-state="offline"] i { background: #e08a1e; box-shadow: 0 0 0 4px rgba(224,138,30,.18); }
 .synclast[data-state="error"] i { background: #d63a2f; box-shadow: 0 0 0 4px rgba(214,58,47,.18); }
 @keyframes syncpulse { 50% { transform: scale(.7); opacity: .6; } }
+/* Egg Bounce redraws every frame: no live blur behind/inside the game sheet, so it stays at 60fps on any phone */
+#gameDlg, #gameDlg *, #gameDlg::backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+#gameDlg::backdrop { background: rgba(30,6,8,.55); }
+:root[data-theme="light"] #gameDlg { background: #fffaf7 !important; }
+:root[data-theme="dark"] #gameDlg { background: #181818 !important; }
