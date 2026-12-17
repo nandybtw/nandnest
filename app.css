@@ -528,3 +528,7 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .glives { display: inline-flex; gap: 3px; align-items: center; }
 .glives img { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 6px rgba(212,175,55,.8); animation: lifepop .35s cubic-bezier(.3,1.6,.5,1); }
 @keyframes lifepop { from { transform: scale(0); } to { transform: scale(1); } }
+
+.tour-tip .tour-teaser { margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; font-weight: 700; font-size: .86rem; color: #800404; background: rgba(212,175,55,.16); border: 1px dashed rgba(212,175,55,.7); animation: teaserIn .5s .25s both cubic-bezier(.3,1.5,.5,1); }
+:root[data-theme="dark"] .tour-tip .tour-teaser { color: #f3d27a; }
+@keyframes teaserIn { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }

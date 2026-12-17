@@ -1614,12 +1614,12 @@ function startTour() {
     { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Your logins are locked with your vault password, and nobody else can open them, not even us. Forget it? Only your recovery key gets you back in, so keep it safe. NandNest locks itself after 5 minutes." },
     { el: () => $("menuBtn"), title: "Everything else lives here", text: IS_ANDROID
         ? "Turn on Autofill in apps to fill logins inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
-        : "Check password health, make strong passwords, download a backup, and replay this tour any time." },
+        : "Check password health, make strong passwords, download a backup, and replay this tour any time.", teaser: true },
   ].filter(s => s.el());
   if (!steps.length) return;
   window.scrollTo(0, 0);
   const t = document.createElement("div"); t.className = "tour";
-  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
+  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><p class="tour-teaser" hidden>Psst... there&#39;s a secret hidden somewhere in NandNest. 🥚</p><div class="tour-row"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
   document.body.appendChild(t);
   const hole = t.querySelector(".tour-hole"), tip = t.querySelector(".tour-tip"), dots = t.querySelector(".tour-dots");
   dots.innerHTML = steps.map(() => "<i></i>").join("");
@@ -1634,7 +1634,7 @@ function startTour() {
   }
   function go(n) {
     i = n; const s = steps[i];
-    tip.querySelector("strong").textContent = s.title; tip.querySelector("p").textContent = s.text;
+    tip.querySelector("strong").textContent = s.title; tip.querySelector("p").textContent = s.text; tip.querySelector(".tour-teaser").hidden = !s.teaser;
     [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
     t.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Got it" : "Next";
     place(); tip.classList.remove("pop"); void tip.offsetWidth; tip.classList.add("pop");
