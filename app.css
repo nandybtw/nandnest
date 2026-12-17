@@ -550,3 +550,19 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 #gameDlg::backdrop { background: rgba(30,6,8,.55); }
 :root[data-theme="light"] #gameDlg { background: #fffaf7 !important; }
 :root[data-theme="dark"] #gameDlg { background: #181818 !important; }
+
+/* delete + recycle bin */
+.swipe > .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.swipe > .item.pressing { transform: scale(.975); transition: transform .5s ease-out; }
+button.danger.solid { background: #d63a2f; color: #fff; border-color: #d63a2f; font-weight: 700; }
+button.danger.solid:hover, button.danger.solid:active { background: #b92e24; color: #fff; }
+.binlist { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.binrow { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--soft); }
+.binrow .avatar { width: 38px; height: 38px; font-size: 1rem; flex: none; opacity: .75; }
+.bintxt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bintxt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bintxt small { color: var(--muted); font-size: .8rem; }
+.binempty { text-align: center; padding: 18px 0; font-weight: 700; }
+#toast.hasact { pointer-events: auto; }
+#toast .tact { margin-left: 6px; min-height: 30px; padding: 4px 12px; border-radius: 999px; border: none; font-weight: 800; background: #d4af37; color: #1a1305; }
+.voidline { margin: 4px 0 2px; }
