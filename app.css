@@ -568,3 +568,5 @@ button.danger.solid:hover, button.danger.solid:active { background: #b92e24; col
 .voidline { margin: 4px 0 2px; }
 /* No blue Android tap flash: our own quiet press tint shows instead */
 html, * { -webkit-tap-highlight-color: transparent; }
+#gCanvas { background: #12040a; border-color: rgba(212,175,55,.35); }
+.glives { font-size: .85rem; letter-spacing: -2px; }
