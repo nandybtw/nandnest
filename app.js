@@ -1522,7 +1522,7 @@ const sfx = (() => {
 (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
-  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, lifeIn = 5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
+  let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, hintsLeft = 2, lifeIn = 5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
   const WEAK = ["123456", "password", "qwerty", "iloveyou", "abc123", "111111", "admin"];
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const logo = new Image(); logo.onerror = () => { if (!logo.src.endsWith(".svg")) logo.src = "icon.svg"; }; logo.src = "icon-192.png"; // the NandNest logo is the "energy": catch it for an extra life
@@ -1535,7 +1535,7 @@ const sfx = (() => {
   function reset() {
     egg = { x: W / 2, y: H * 0.25, vx: (Math.random() < .5 ? -1 : 1) * 90, vy: 0, r: 18, spin: 0 };
     nest = { x: W / 2, w: 92, base: 92, h: 18, y: H - 34 };
-    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; lifeIn = 5; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
+    score = 0; crumbs = []; tokens = []; pops = []; confetti = []; party = 0; passed = false; startBest = best; spawnIn = 1.5; hintsLeft = 2; lifeIn = 5; lives = 0; shrinkT = 0; $("gScore").textContent = "0"; paintLives();
   }
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   function burst(n) {
@@ -1556,6 +1556,11 @@ const sfx = (() => {
         cx.fillStyle = dark ? "#3a0d0d" : "#fde3e0"; cx.strokeStyle = "#d63a2f"; cx.lineWidth = 2;
         cx.beginPath(); cx.roundRect(k.x - w / 2, y - 13, w, 26, 13); cx.fill(); cx.stroke();
         cx.fillStyle = "#d63a2f"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(k.label, k.x, y + 1);
+        if (k.hint) { // "Tap to fix!" bubble under the first weak passwords of a game
+          const a = .75 + Math.sin(k.ph * 3) * .25; cx.globalAlpha = a; cx.font = "800 12px system-ui, sans-serif";
+          const hw = cx.measureText("👆 Tap to fix!").width + 14; cx.fillStyle = "#d4af37"; cx.beginPath(); cx.roundRect(k.x - hw / 2, y + 17, hw, 20, 10); cx.fill();
+          cx.fillStyle = "#1a1305"; cx.fillText("👆 Tap to fix!", k.x, y + 28); cx.globalAlpha = 1;
+        }
         k.r = w / 2;
       } else if (k.type === "logo") {
         // glowing, gently pulsing NandNest logo with a gold energy ring
@@ -1613,12 +1618,13 @@ const sfx = (() => {
       }
       // spawn and move floating things
       spawnIn -= dt; lifeIn -= dt;
-      // the NandNest logo (extra life): first at 5 seconds, then every 12 seconds
-      if (lifeIn <= 0) { lifeIn = 12; const from = Math.random() < .5 ? -1 : 1; tokens.push({ type: "logo", x: from < 0 ? -30 : W + 30, y: 60 + Math.random() * (H * .35), vx: -from * (55 + Math.random() * 25), r: 20, ph: 0 }); }
+      // the NandNest logo (extra life): first at 5 seconds, then every 10 seconds
+      if (lifeIn <= 0) { lifeIn = 10; const from = Math.random() < .5 ? -1 : 1; tokens.push({ type: "logo", x: from < 0 ? -30 : W + 30, y: 60 + Math.random() * (H * .35), vx: -from * (55 + Math.random() * 25), r: 20, ph: 0 }); }
       if (spawnIn <= 0 && tokens.length < 3) {
         const r = Math.random(), from = Math.random() < .5 ? -1 : 1;
         const type = r < .6 ? "key" : "weak";
-        tokens.push({ type, label: WEAK[Math.floor(Math.random() * WEAK.length)], x: from < 0 ? -30 : W + 30, y: 50 + Math.random() * (H * .45), vx: -from * (40 + Math.random() * 40 + score * 1.5), r: 16, ph: Math.random() * 6 });
+        const hint = type === "weak" && hintsLeft > 0 && (hintsLeft--, true);
+        tokens.push({ type, hint, label: WEAK[Math.floor(Math.random() * WEAK.length)], x: from < 0 ? -30 : W + 30, y: 50 + Math.random() * (H * .45), vx: -from * (40 + Math.random() * 40 + score * 1.5), r: 16, ph: Math.random() * 6 });
         spawnIn = Math.max(.9, 2.4 - score * .03) + Math.random();
       }
       for (const k of tokens) {
@@ -1664,7 +1670,7 @@ const sfx = (() => {
   // Tap a weak password to fix it: it turns into a key you can catch.
   function fixWeak(clientX, clientY) {
     const r = cv.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
-    const k = tokens.find(k => k.type === "weak" && Math.abs(x - k.x) < k.r + 14 && Math.abs(y - (k.y + Math.sin(k.ph) * 6)) < 28);
+    const k = tokens.find(k => k.type === "weak" && Math.abs(x - k.x) < k.r + 14 && (y - (k.y + Math.sin(k.ph) * 6)) > -28 && (y - (k.y + Math.sin(k.ph) * 6)) < (k.hint ? 42 : 28));
     if (!k) return false;
     k.type = "key"; k.r = 16; k.vx *= .6; score += 1; $("gScore").textContent = score;
     pops.push({ text: "Fixed! +1 💪", x: k.x, y: k.y, t: 1 }); haptic(12); sfx.fix();

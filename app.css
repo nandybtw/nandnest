@@ -566,3 +566,5 @@ button.danger.solid:hover, button.danger.solid:active { background: #b92e24; col
 #toast.hasact { pointer-events: auto; }
 #toast .tact { margin-left: 6px; min-height: 30px; padding: 4px 12px; border-radius: 999px; border: none; font-weight: 800; background: #d4af37; color: #1a1305; }
 .voidline { margin: 4px 0 2px; }
+/* No blue Android tap flash: our own quiet press tint shows instead */
+html, * { -webkit-tap-highlight-color: transparent; }
