@@ -1525,9 +1525,9 @@ const sfx = (() => {
   let egg, nest, last = 0, crumbs = [], tokens = [], pops = [], spawnIn = 1.5, lifeIn = 5, lives = 0, shrinkT = 0, confetti = [], party = 0, passed = false, startBest = 0;
   const WEAK = ["123456", "password", "qwerty", "iloveyou", "abc123", "111111", "admin"];
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const logo = new Image(); logo.src = "icon-192.png"; // the NandNest logo is the "energy": catch it for an extra life
+  const logo = new Image(); logo.onerror = () => { if (!logo.src.endsWith(".svg")) logo.src = "icon.svg"; }; logo.src = "icon-192.png"; // the NandNest logo is the "energy": catch it for an extra life
   const MAX_LIVES = 3;
-  const paintLives = () => { $("gLives").textContent = ""; for (let k = 0; k < lives; k++) { const i = new Image(); i.src = "icon-192.png"; i.alt = ""; $("gLives").append(i); } $("gLives").setAttribute("aria-label", lives + " extra " + (lives === 1 ? "life" : "lives")); };
+  const paintLives = () => { $("gLives").textContent = ""; for (let k = 0; k < lives; k++) { const i = new Image(); i.onerror = () => { if (!i.src.endsWith(".svg")) i.src = "icon.svg"; }; i.src = "icon-192.png"; i.alt = ""; $("gLives").append(i); } $("gLives").setAttribute("aria-label", lives + " extra " + (lives === 1 ? "life" : "lives")); };
   function size() {
     const r = cv.getBoundingClientRect(); W = r.width || 340; H = r.height || 460;
     cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
