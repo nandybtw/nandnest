@@ -1362,7 +1362,7 @@ const NEST_LINES = [
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => h1.addEventListener(ev, cancel));
 })();
 // A comic bubble now and then, so people discover the secret: once a day, until they find it.
-const NEST_BUBBLES = ["Bored? Hold me for a game! 🥚", "Psst… hold me for 2 seconds 👀", "Hold me. I've got a secret 🤫"];
+const NEST_BUBBLES = ["Looking for the secret nest? Hold me 👀", "Hot hint: hold me for 2 seconds 🔥", "Hold me tight. I know where the nest is 🤫", "Still hunting? Hold me, don't just tap 🥚"];
 let bubbleTimer = null;
 function hideNestBubble() { const b = document.querySelector(".nestbubble"); if (b) { b.classList.add("out"); setTimeout(() => b.remove(), 250); } document.querySelector(".logohold")?.classList.remove("wiggle"); }
 function scheduleNestBubble() {
@@ -1379,10 +1379,10 @@ function scheduleNestBubble() {
 }
 function openNest() {
   if (!session) return;
-  try { localStorage.setItem("nandnest.nestfound", "1"); } catch {}
+  let first = false; try { first = !localStorage.getItem("nandnest.nestfound"); localStorage.setItem("nandnest.nestfound", "1"); } catch {}
   const es = session.data.entries, h = healthReport(), now = Date.now();
-  const first = Math.min(now, ...es.map(x => Date.parse(x.created || "") || now));
-  const days = Math.max(1, Math.ceil((now - first) / 864e5));
+  const since = Math.min(now, ...es.map(x => Date.parse(x.created || "") || now));
+  const days = Math.max(1, Math.ceil((now - since) / 864e5));
   const stats = [
     [es.length, es.length === 1 ? "login saved" : "logins saved"],
     [h.total ? h.score + "/100" : "–", "health score"],
@@ -1391,6 +1391,8 @@ function openNest() {
   ];
   $("nestStats").replaceChildren(...stats.map(([n, l]) => { const d = document.createElement("div"), b = document.createElement("b"), sp = document.createElement("span"); b.textContent = n; sp.textContent = l; d.append(b, sp); return d; }));
   $("nestLine").textContent = pick(NEST_LINES, $("nestLine").textContent);
+  $("nestTitle").textContent = first ? "Wow, you actually found it! 🎉" : "You found the secret nest";
+  $("nestPrize").hidden = !first;
   const pop = document.querySelector(".nestpop"); pop.classList.remove("go"); void pop.offsetWidth; pop.classList.add("go");
   $("nestDlg").showModal();
 }
@@ -1601,7 +1603,7 @@ const sfx = (() => {
 
 // ---------- first-time tour: points at each thing where it lives ----------
 const TOUR_KEY = "nandnest.tour.v1";
-function startTour() {
+function startTour(replay) {
   if (document.querySelector(".tour") || $("vaultView").classList.contains("hidden")) return;
   const steps = [
     { el: () => $("search"), title: "Find any login", text: "Type a site or app name, like Instagram, and it pops up straight away." },
@@ -1614,19 +1616,23 @@ function startTour() {
     { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Your logins are locked with your vault password, and nobody else can open them, not even us. Forget it? Only your recovery key gets you back in, so keep it safe. NandNest locks itself after 5 minutes." },
     { el: () => $("menuBtn"), title: "Everything else lives here", text: IS_ANDROID
         ? "Turn on Autofill in apps to fill logins inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
-        : "Check password health, make strong passwords, download a backup, and replay this tour any time.", teaser: true },
+        : "Check password health, make strong passwords, download a backup, and replay this tour any time." },
+    { el: () => document.body, center: true, title: "Psst... one more thing 🤫", text: "There's a secret nest hidden somewhere in NandNest. 🥚 Whoever finds it wins an iPhone 20!", teaser: true },
   ].filter(s => s.el());
   if (!steps.length) return;
   window.scrollTo(0, 0);
   const t = document.createElement("div"); t.className = "tour";
-  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><p class="tour-teaser" hidden>Psst... there&#39;s a secret hidden somewhere in NandNest. 🥚</p><div class="tour-row"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
+  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip"' + (replay ? "" : " hidden") + '>Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
   document.body.appendChild(t);
   const hole = t.querySelector(".tour-hole"), tip = t.querySelector(".tour-tip"), dots = t.querySelector(".tour-dots");
   dots.innerHTML = steps.map(() => "<i></i>").join("");
   let i = 0;
   const end = () => { localStorage.setItem(TOUR_KEY, "1"); t.classList.add("out"); setTimeout(() => t.remove(), 200); removeEventListener("resize", place); };
   function place() {
-    const s = steps[i], r = s.el().getBoundingClientRect(), pad = 6;
+    const s = steps[i], pad = 6;
+    tip.classList.toggle("mid", !!s.center); t.classList.toggle("dim", !!s.center);
+    if (s.center) { hole.style.cssText = `left:50%;top:50%;width:0;height:0`; tip.style.top = ""; tip.style.bottom = ""; tip.classList.remove("up"); return; }
+    const r = s.el().getBoundingClientRect();
     hole.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
     const below = r.top + r.height / 2 < innerHeight / 2;
     tip.style.top = below ? `${r.bottom + 16}px` : ""; tip.style.bottom = below ? "" : `${innerHeight - r.top + 16}px`;
@@ -1634,7 +1640,7 @@ function startTour() {
   }
   function go(n) {
     i = n; const s = steps[i];
-    tip.querySelector("strong").textContent = s.title; tip.querySelector("p").textContent = s.text; tip.querySelector(".tour-teaser").hidden = !s.teaser;
+    tip.querySelector("strong").textContent = s.title; tip.querySelector("p").textContent = s.text; tip.classList.toggle("teaser", !!s.teaser);
     [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
     t.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Got it" : "Next";
     place(); tip.classList.remove("pop"); void tip.offsetWidth; tip.classList.add("pop");
@@ -1647,7 +1653,7 @@ function startTour() {
   addEventListener("resize", place);
   go(0);
 }
-$("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(startTour, 260); };
+$("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(() => startTour(true), 260); };
 
 // ---------- pull down on the list: fresh funny line (and a sync, if it's on) ----------
 (() => {
