@@ -539,3 +539,9 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .nestprize .small-note { margin: 0; font-weight: 700; color: #800404; }
 :root[data-theme="dark"] .nestprize .small-note { color: #f3d27a; }
 .tour-next { margin-left: auto; }
+.synclast { display: flex; align-items: center; gap: 9px; margin: 2px 0 8px; padding-left: 6px; font-weight: 700; font-size: .92rem; }
+.synclast i { width: 9px; height: 9px; border-radius: 50%; background: #1f8a4c; box-shadow: 0 0 0 4px rgba(31,138,76,.16); flex: none; }
+.synclast[data-state="busy"] i { background: #d4af37; box-shadow: 0 0 0 4px rgba(212,175,55,.2); animation: syncpulse 1s ease-in-out infinite; }
+.synclast[data-state="offline"] i { background: #e08a1e; box-shadow: 0 0 0 4px rgba(224,138,30,.18); }
+.synclast[data-state="error"] i { background: #d63a2f; box-shadow: 0 0 0 4px rgba(214,58,47,.18); }
+@keyframes syncpulse { 50% { transform: scale(.7); opacity: .6; } }

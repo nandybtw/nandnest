@@ -831,6 +831,29 @@ $("csvFile").addEventListener("change", async (e) => {
 
 // ---------- sync (NandNest sync server, or a GitHub secret gist for older/advanced setups) ----------
 let syncTimer = null, syncInterval = null, syncing = null, syncAgain = false, rekeyAsked = false, pendingJoin = null;
+// "Last synced 2 min ago": remembered per device, refreshed every 30 seconds
+const LAST_SYNC_KEY = "nandnest.lastsync";
+function lastSyncAt() { try { return +localStorage.getItem(LAST_SYNC_KEY) || 0; } catch { return 0; } }
+function agoText(t) {
+  if (!t) return "";
+  const s = (Date.now() - t) / 1000, at = new Date(t), hm = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (s < 45) return "just now";
+  if (s < 3600) { const m = Math.max(1, Math.round(s / 60)); return m + (m === 1 ? " min ago" : " mins ago"); }
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), today = day(new Date());
+  if (day(at) === today) return "today at " + hm;
+  if (day(at) === today - 864e5) return "yesterday at " + hm;
+  return at.toLocaleDateString([], { day: "numeric", month: "short" }) + " at " + hm;
+}
+let syncLastState = "off";
+function paintLastSync() {
+  const el = $("syncLast"), t = lastSyncAt(), on = syncLastState !== "off";
+  el.classList.toggle("hidden", !on || (!t && syncLastState !== "busy"));
+  el.dataset.state = syncLastState;
+  $("syncLastText").textContent = syncLastState === "busy" ? "Syncing now…" : t ? "Last synced " + agoText(t) : "";
+  if ($("syncRowSub") && on) $("syncRowSub").textContent = syncLastState === "busy" ? "Syncing…" : syncLastState === "error" ? "Sync problem" : syncLastState === "offline" ? "Offline" + (t ? ". Last synced " + agoText(t) : "") : t ? "On. Last synced " + agoText(t) : "On";
+  $("syncBadge").title = t && on ? "Last synced " + agoText(t) : "";
+}
+setInterval(() => { if (session && syncLastState !== "off") paintLastSync(); }, 30000);
 function setSyncBadge(state, detail) {
   const b = $("syncBadge");
   const t = { off: "Sync off", idle: "Sync on", busy: "Syncing…", ok: "Synced", error: "Sync problem", offline: "Offline" }[state];
@@ -839,10 +862,11 @@ function setSyncBadge(state, detail) {
   const on = state !== "off";
   $("syncStateVal").textContent = on ? (state === "error" ? "Problem" : state === "offline" ? "Offline" : "On ✓") : "Off";
   $("syncStateVal").dataset.state = on ? (state === "error" ? "error" : "on") : "off";
-  const when = state === "ok" ? ` Last synced at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "";
+  if (state === "ok") try { localStorage.setItem(LAST_SYNC_KEY, String(Date.now())); } catch {}
   $("syncInfo").textContent = !on
     ? "Keep the same logins on your phone and computer. One tap, no account needed. Your vault stays locked with your vault password, so nobody else can read it, not even us."
-    : (detail || "Changes go to your other devices automatically.") + when;
+    : (detail || "Changes go to your other devices automatically.");
+  syncLastState = state; paintLastSync();
   $("syncSetupBtn").classList.toggle("hidden", on);
   $("ghSetupBtn").classList.toggle("hidden", on);
   $("linkBtn").classList.toggle("hidden", !on);
@@ -924,7 +948,7 @@ $("syncForm").addEventListener("submit", async (e) => {
 });
 $("syncOffBtn").onclick = async () => {
   if (!(await confirmBox("Turn off sync here?", "This device stops syncing. Your logins stay here, and your other devices keep their copy.", "Turn off"))) return;
-  delete session.data.sync; await saveLocal(); setSyncBadge("off"); toast("Sync off on this device");
+  delete session.data.sync; await saveLocal(); try { localStorage.removeItem(LAST_SYNC_KEY); } catch {} setSyncBadge("off"); toast("Sync off on this device");
 };
 
 // ----- Link a new device: QR code + short code, both expire in 2 minutes -----
