@@ -1556,7 +1556,7 @@ const sfx = (() => {
   function reset() {
     ship = { x: W / 2, y: H - 46, w: 84 };
     score = 0; t = 0; bullets = []; rocks = []; items = []; bits = []; pops = []; confetti = [];
-    eggs = 3; fireIn = 0; rapid = 0; rockIn = 1.2; keyIn = 9 + Math.random() * 3; logoIn = 18; wave = 0; waveT = 0; banner = 2.4; hurt = 0; shake = 0; party = 0; passed = false; startBest = best;
+    eggs = 3; fireIn = 0; rapid = 0; rockIn = 1.2; keyIn = 7 + Math.random() * 3; logoIn = 14; wave = 0; waveT = 0; banner = 2.4; hurt = 0; shake = 0; party = 0; passed = false; startBest = best;
     $("gScore").textContent = "0"; paintEggs();
   }
   function burst(n) {
@@ -1569,10 +1569,10 @@ const sfx = (() => {
     const [label, quip] = pool[Math.floor(Math.random() * pool.length)];
     cx.font = "800 13px system-ui, sans-serif";
     // tougher rocks: longer passwords take 2 hits, big boulders take 4
-    const big = t > 12 && Math.random() < .18 + wave * .05, r = Math.max(24, cx.measureText(label).width / 2 + 12) * (big ? 1.3 : 1);
-    const hp = big ? 4 : label.length > 6 ? 2 : 1;
+    const big = t > 20 && Math.random() < .1 + wave * .04, r = Math.max(24, cx.measureText(label).width / 2 + 12) * (big ? 1.3 : 1);
+    const hp = big ? 3 : label.length > 7 && wave > 0 ? 2 : 1;
     const pts = Array.from({ length: 9 }, (_, i) => ({ a: i / 9 * Math.PI * 2, d: .78 + Math.random() * .3 }));
-    rocks.push({ label, quip, big, hp, max: hp, r, pts, x: r + Math.random() * (W - r * 2), y: -r, vx: (Math.random() - .5) * (30 + wave * 40), vy: 70 + Math.min(t, 150) * 1.5 + Math.random() * 40, rot: 0, vr: (Math.random() - .5) * 1.2, flash: 0 });
+    rocks.push({ label, quip, big, hp, max: hp, r, pts, x: r + Math.random() * (W - r * 2), y: -r, vx: (Math.random() - .5) * (30 + wave * 25), vy: 60 + Math.min(t, 150) * 1.1 + Math.random() * 35, rot: 0, vr: (Math.random() - .5) * 1.2, flash: 0 });
   }
   function drawShip() {
     const s = ship, x0 = s.x - s.w / 2, y = s.y, blink = hurt > 0 && Math.floor(hurt * 12) % 2 === 0;
@@ -1665,18 +1665,18 @@ const sfx = (() => {
       // auto-fire from the padlock cannon
       fireIn -= dt; rapid = Math.max(0, rapid - dt);
       if (fireIn <= 0) {
-        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = .17; }
-        else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = .42; }
+        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = .13; }
+        else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = .3; }
         sfx.pew();
       }
-      for (const b of bullets) b.y -= 470 * dt;
+      for (const b of bullets) b.y -= 520 * dt;
       bullets = bullets.filter(b => b.y > -20 && !b.gone);
       // spawn
       rockIn -= dt; keyIn -= dt; logoIn -= dt; banner = Math.max(0, banner - dt); waveT += dt;
       if (waveT >= WAVE_LEN) { waveT = 0; wave++; banner = 2.6; sfx.start(); addScore(50); pops.push({ text: "Wave cleared! +50", x: W / 2, y: H * .45, t: 1.6 }); }
-      if (rockIn <= 0) { spawnRock(); rockIn = Math.max(.38, 1.15 - t * .01) + Math.random() * .35; }
-      if (keyIn <= 0) { items.push({ type: "key", x: 30 + Math.random() * (W - 60), y: -20, vy: 80, ph: 0 }); keyIn = 10 + Math.random() * 5; }
-      if (logoIn <= 0) { items.push({ type: "logo", x: 30 + Math.random() * (W - 60), y: -20, vy: 70, ph: 0 }); logoIn = 20; }
+      if (rockIn <= 0) { spawnRock(); rockIn = Math.max(.5, 1.3 - t * .008) + Math.random() * .4; }
+      if (keyIn <= 0) { items.push({ type: "key", x: 30 + Math.random() * (W - 60), y: -20, vy: 80, ph: 0 }); keyIn = 8 + Math.random() * 4; }
+      if (logoIn <= 0) { items.push({ type: "logo", x: 30 + Math.random() * (W - 60), y: -20, vy: 70, ph: 0 }); logoIn = 16; }
       // move rocks, shots hit rocks
       for (const r of rocks) {
         r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; r.flash = Math.max(0, r.flash - dt);
@@ -1706,7 +1706,7 @@ const sfx = (() => {
         it.y += it.vy * dt; it.ph += dt * 3;
         if (Math.abs(it.x - ship.x) < ship.w / 2 + 12 && Math.abs(it.y - (ship.y - 8)) < 30) {
           it.gone = true;
-          if (it.type === "key") { rapid = 4.5; addScore(5); sfx.key(); haptic(15); pops.push({ text: "⚡ Rapid fire! +5", x: W / 2, y: ship.y - 70, t: 1.2 }); }
+          if (it.type === "key") { rapid = 5.5; addScore(5); sfx.key(); haptic(15); pops.push({ text: "⚡ Rapid fire! +5", x: W / 2, y: ship.y - 70, t: 1.2 }); }
           else { const full = eggs >= MAX_EGGS; if (!full) eggs++; paintEggs(); addScore(10); sfx.life(); haptic(25); pops.push({ text: full ? "⚡ Nest is full! +10" : "🥚 Extra egg! NandNest's got you", x: W / 2, y: ship.y - 70, t: 1.5 }); }
           explode(it.x, it.y, 14, ["#f3d27a", "#d4af37", "#fbf3ea"]);
         }
