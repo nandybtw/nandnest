@@ -156,6 +156,7 @@ const ICON = {
   moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
@@ -1493,15 +1494,15 @@ const GAME_OVER_LINES = [
 ];
 const GAME_BEST_KEY = "nandnest.defbest";
 const BEST_LINES = ["Legend behaviour. Your passwords salute you.", "Top gun of the nest. 🛸", "The nest is proud. So are we.", "Certified hacker-blaster.", "Okay show-off, we see you. 😎"];
-const ROCKS = [
-  ["myex2019", "Ex blocked. 💔"], ["babygirl", "Ew. Blocked."], ["crush4ever", "Crush crushed. 💘"], ["bestie<3", "Friendship ended. 💔"],
-  ["123456", "Classic. Destroyed."], ["password", "Seriously? 💥"], ["qwerty", "Keyboard smash, smashed."], ["000000", "Zero chance."], ["abc123", "Back to school. 📚"],
-  ["iloveyou", "Love hurts. 💥"], ["letmein", "Nope. Denied. 🚫"], ["admin", "Admin? Not today."],
-  ["pizza123", "Pizza party's over. 🍕"], ["biryani1", "Biryani deserved better. 🍛"], ["chai4life", "Chai spilled. ☕"],
-  ["dragon", "Dragon slain. 🐉"], ["batman", "Not the hero you need. 🦇"], ["princess", "Castle breached. 👑"],
-  ["ronaldo7", "Siuuu... NO. 💥"], ["dhoni07", "Helicopter shot down. 🚁"], ["football", "Red card! 🟥"],
-  ["mybirthday", "Happy un-birthday. 🎂"], ["sunshine", "Sun's gone down. 🌇"], ["monkey", "Monkey business over. 🐒"],
+// Waves of weak passwords, one genre each, then everything at once.
+const WAVES = [
+  { name: "The Classics", line: "Lazy passwords, incoming!", rocks: [["123456", "Classic. Destroyed."], ["password", "Seriously? 💥"], ["qwerty", "Keyboard smash, smashed."], ["000000", "Zero chance."], ["abc123", "Back to school. 📚"], ["letmein", "Nope. Denied. 🚫"], ["admin", "Admin? Not today."]] },
+  { name: "The Ex-Files", line: "Your exes want back in. 💔", rocks: [["myex2019", "Ex blocked. 💔"], ["babygirl", "Ew. Blocked."], ["crush4ever", "Crush crushed. 💘"], ["bestie<3", "Friendship ended. 💔"], ["iloveyou", "Love hurts. 💥"], ["hubby123", "Divorce papers sent. 📄"]] },
+  { name: "Snack Attack", line: "Hungry hackers ahead. 🍕", rocks: [["pizza123", "Pizza party's over. 🍕"], ["biryani1", "Biryani deserved better. 🍛"], ["chai4life", "Chai spilled. ☕"], ["dosa007", "Dosa flipped. 🥞"], ["maggi2min", "Done in 2 seconds. 🍜"]] },
+  { name: "Fan Club", line: "Heroes can't save weak passwords.", rocks: [["ronaldo7", "Siuuu... NO. 💥"], ["dhoni07", "Helicopter shot down. 🚁"], ["batman", "Not the hero you need. 🦇"], ["princess", "Castle breached. 👑"], ["dragon", "Dragon slain. 🐉"], ["football", "Red card! 🟥"]] },
+  { name: "Total Chaos", line: "Everything. All at once. Good luck. 😈", rocks: null },
 ];
+const ALL_ROCKS = WAVES.flatMap(w => w.rocks || []);
 // 8-bit style sounds made on the fly (no sound files): square waves and noise, like old arcade cabinets.
 const sfx = (() => {
   let ac = null, muted = false, noise = null;
@@ -1541,7 +1542,8 @@ const sfx = (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
   let ship, last = 0, t = 0, bullets = [], rocks = [], items = [], bits = [], pops = [], stars = [], confetti = [];
-  let eggs = 3, fireIn = 0, rapid = 0, rockIn = 1, keyIn = 6, logoIn = 8, hurt = 0, shake = 0, party = 0, passed = false, startBest = 0;
+  let eggs = 3, fireIn = 0, rapid = 0, rockIn = 1, keyIn = 6, logoIn = 8, hurt = 0, shake = 0, party = 0, passed = false, startBest = 0, wave = 0, waveT = 0, banner = 0;
+  const WAVE_LEN = 30;
   const MAX_EGGS = 5;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const logo = new Image(); logo.onerror = () => { if (!logo.src.endsWith(".svg")) logo.src = "icon.svg"; }; logo.src = "icon-192.png";
@@ -1554,7 +1556,7 @@ const sfx = (() => {
   function reset() {
     ship = { x: W / 2, y: H - 46, w: 84 };
     score = 0; t = 0; bullets = []; rocks = []; items = []; bits = []; pops = []; confetti = [];
-    eggs = 3; fireIn = 0; rapid = 0; rockIn = 1; keyIn = 6 + Math.random() * 3; logoIn = 8; hurt = 0; shake = 0; party = 0; passed = false; startBest = best;
+    eggs = 3; fireIn = 0; rapid = 0; rockIn = 1.2; keyIn = 9 + Math.random() * 3; logoIn = 18; wave = 0; waveT = 0; banner = 2.4; hurt = 0; shake = 0; party = 0; passed = false; startBest = best;
     $("gScore").textContent = "0"; paintEggs();
   }
   function burst(n) {
@@ -1563,11 +1565,14 @@ const sfx = (() => {
   }
   function explode(x, y, n, cols) { for (let k = 0; k < n; k++) { const a = Math.random() * 7, v = 60 + Math.random() * 220; bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: .5 + Math.random() * .5, c: cols[k % cols.length], r: 1.5 + Math.random() * 2.5 }); } }
   function spawnRock() {
-    const [label, quip] = ROCKS[Math.floor(Math.random() * ROCKS.length)];
+    const pool = WAVES[Math.min(wave, WAVES.length - 1)].rocks || ALL_ROCKS;
+    const [label, quip] = pool[Math.floor(Math.random() * pool.length)];
     cx.font = "800 13px system-ui, sans-serif";
-    const big = t > 20 && Math.random() < .22, r = Math.max(24, cx.measureText(label).width / 2 + 12) * (big ? 1.25 : 1);
+    // tougher rocks: longer passwords take 2 hits, big boulders take 4
+    const big = t > 12 && Math.random() < .18 + wave * .05, r = Math.max(24, cx.measureText(label).width / 2 + 12) * (big ? 1.3 : 1);
+    const hp = big ? 4 : label.length > 6 ? 2 : 1;
     const pts = Array.from({ length: 9 }, (_, i) => ({ a: i / 9 * Math.PI * 2, d: .78 + Math.random() * .3 }));
-    rocks.push({ label, quip, big, hp: big ? 2 : 1, r, pts, x: r + Math.random() * (W - r * 2), y: -r, vx: (Math.random() - .5) * 30, vy: 55 + Math.min(t, 90) * 1.4 + Math.random() * 35, rot: 0, vr: (Math.random() - .5) * 1.2, flash: 0 });
+    rocks.push({ label, quip, big, hp, max: hp, r, pts, x: r + Math.random() * (W - r * 2), y: -r, vx: (Math.random() - .5) * (30 + wave * 40), vy: 70 + Math.min(t, 150) * 1.5 + Math.random() * 40, rot: 0, vr: (Math.random() - .5) * 1.2, flash: 0 });
   }
   function drawShip() {
     const s = ship, x0 = s.x - s.w / 2, y = s.y, blink = hurt > 0 && Math.floor(hurt * 12) % 2 === 0;
@@ -1598,8 +1603,9 @@ const sfx = (() => {
     cx.fillStyle = r.flash > 0 ? "#fbf3ea" : r.big ? "#6b3b3c" : "#7a4f48"; cx.strokeStyle = "#b3262b"; cx.lineWidth = 2.5;
     cx.beginPath(); r.pts.forEach((p, i) => { const px = Math.cos(p.a) * r.r * p.d, py = Math.sin(p.a) * r.r * p.d; i ? cx.lineTo(px, py) : cx.moveTo(px, py); }); cx.closePath(); cx.fill(); cx.stroke();
     cx.fillStyle = "rgba(0,0,0,.18)"; cx.beginPath(); cx.arc(-r.r * .3, -r.r * .25, r.r * .18, 0, 7); cx.arc(r.r * .35, r.r * .3, r.r * .12, 0, 7); cx.fill();
-    if (r.big && r.hp === 1) { cx.strokeStyle = "#d63a2f"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(-r.r * .5, -r.r * .2); cx.lineTo(0, 0); cx.lineTo(r.r * .2, r.r * .5); cx.stroke(); }
+    if (r.hp < r.max) { cx.strokeStyle = "#ff6b5e"; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(-r.r * .5, -r.r * .2); cx.lineTo(0, 0); cx.lineTo(r.r * .2, r.r * .5); if (r.max - r.hp > 1) { cx.moveTo(r.r * .4, -r.r * .4); cx.lineTo(r.r * .05, -r.r * .05); } cx.stroke(); }
     cx.restore();
+    if (r.max > 1) for (let k = 0; k < r.hp; k++) { cx.fillStyle = "#ff8a80"; cx.beginPath(); cx.arc(r.x + (k - (r.hp - 1) / 2) * 8, r.y + 13, 2.5, 0, 7); cx.fill(); }
     cx.font = "800 13px system-ui, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle";
     cx.lineWidth = 3.5; cx.strokeStyle = "#1a0508"; cx.strokeText(r.label, r.x, r.y + 1); cx.fillStyle = "#fff1ec"; cx.fillText(r.label, r.x, r.y + 1);
   }
@@ -1638,8 +1644,15 @@ const sfx = (() => {
       cx.fillStyle = "#f3d27a"; cx.font = "900 26px system-ui, sans-serif"; cx.fillText("NEW HIGH SCORE!", 0, -12);
       cx.fillStyle = "#fff"; cx.font = "800 22px system-ui, sans-serif"; cx.fillText("🏆 " + score, 0, 20); cx.restore();
     }
+    if (state === "play" && banner > 0) {
+      const w = WAVES[Math.min(wave, WAVES.length - 1)]; cx.globalAlpha = Math.min(1, banner); cx.textAlign = "center";
+      cx.fillStyle = "#f3d27a"; cx.font = "900 22px system-ui, sans-serif"; cx.fillText(`WAVE ${wave + 1}: ${w.name.toUpperCase()}`, W / 2, H * .3);
+      cx.fillStyle = "#fbf3ea"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText(w.line, W / 2, H * .3 + 24); cx.globalAlpha = 1;
+    }
     if (state !== "play" && party <= 0) {
       cx.textAlign = "center"; cx.fillStyle = "#f3d27a"; cx.font = "900 24px system-ui, sans-serif"; cx.fillText(state === "over" ? "GAME OVER" : "NEST DEFENDER", W / 2, H * .36);
+      if (state !== "over") { cx.fillStyle = "rgba(251,243,234,.75)"; cx.font = "italic 600 12px system-ui, sans-serif"; cx.fillText("Protect the eggs. Blast the weak.", W / 2, H * .36 - 34); }
+      else if (wave > 0) { cx.fillStyle = "rgba(251,243,234,.75)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText(`You reached wave ${wave + 1}: ${WAVES[Math.min(wave, WAVES.length - 1)].name}`, W / 2, H * .36 - 34); }
       cx.fillStyle = "rgba(251,243,234,.8)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText(Math.floor(t * 2) % 2 ? "" : "TAP TO START", W / 2, H * .36 + 28);
     }
     cx.restore();
@@ -1652,17 +1665,18 @@ const sfx = (() => {
       // auto-fire from the padlock cannon
       fireIn -= dt; rapid = Math.max(0, rapid - dt);
       if (fireIn <= 0) {
-        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = .11; }
-        else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = .26; }
+        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = .17; }
+        else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = .42; }
         sfx.pew();
       }
-      for (const b of bullets) b.y -= 560 * dt;
+      for (const b of bullets) b.y -= 470 * dt;
       bullets = bullets.filter(b => b.y > -20 && !b.gone);
       // spawn
-      rockIn -= dt; keyIn -= dt; logoIn -= dt;
-      if (rockIn <= 0) { spawnRock(); rockIn = Math.max(.42, 1.35 - t * .011) + Math.random() * .4; }
-      if (keyIn <= 0) { items.push({ type: "key", x: 30 + Math.random() * (W - 60), y: -20, vy: 70, ph: 0 }); keyIn = 7 + Math.random() * 4; }
-      if (logoIn <= 0) { items.push({ type: "logo", x: 30 + Math.random() * (W - 60), y: -20, vy: 60, ph: 0 }); logoIn = 15; }
+      rockIn -= dt; keyIn -= dt; logoIn -= dt; banner = Math.max(0, banner - dt); waveT += dt;
+      if (waveT >= WAVE_LEN) { waveT = 0; wave++; banner = 2.6; sfx.start(); addScore(50); pops.push({ text: "Wave cleared! +50", x: W / 2, y: H * .45, t: 1.6 }); }
+      if (rockIn <= 0) { spawnRock(); rockIn = Math.max(.38, 1.15 - t * .01) + Math.random() * .35; }
+      if (keyIn <= 0) { items.push({ type: "key", x: 30 + Math.random() * (W - 60), y: -20, vy: 80, ph: 0 }); keyIn = 10 + Math.random() * 5; }
+      if (logoIn <= 0) { items.push({ type: "logo", x: 30 + Math.random() * (W - 60), y: -20, vy: 70, ph: 0 }); logoIn = 20; }
       // move rocks, shots hit rocks
       for (const r of rocks) {
         r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; r.flash = Math.max(0, r.flash - dt);
@@ -1671,7 +1685,7 @@ const sfx = (() => {
           if (b.gone || Math.hypot(b.x - r.x, b.y - r.y) > r.r) continue;
           b.gone = true; r.hp--; r.flash = .08;
           if (r.hp <= 0) {
-            r.gone = true; addScore(r.big ? 25 : 10); sfx.boom(r.big); haptic(r.big ? 25 : 10);
+            r.gone = true; addScore(10 * r.max); sfx.boom(r.big); haptic(r.big ? 25 : 10);
             explode(r.x, r.y, r.big ? 26 : 16, ["#ff8a80", "#d4af37", "#5a3a36", "#fbf3ea"]);
             pops.push({ text: r.quip, x: Math.max(80, Math.min(W - 80, r.x)), y: r.y, t: 1.1 });
           } else { sfx.clink(); explode(r.x, r.y, 6, ["#fbf3ea"]); }
@@ -1692,7 +1706,7 @@ const sfx = (() => {
         it.y += it.vy * dt; it.ph += dt * 3;
         if (Math.abs(it.x - ship.x) < ship.w / 2 + 12 && Math.abs(it.y - (ship.y - 8)) < 30) {
           it.gone = true;
-          if (it.type === "key") { rapid = 6; addScore(5); sfx.key(); haptic(15); pops.push({ text: "⚡ Rapid fire! +5", x: W / 2, y: ship.y - 70, t: 1.2 }); }
+          if (it.type === "key") { rapid = 4.5; addScore(5); sfx.key(); haptic(15); pops.push({ text: "⚡ Rapid fire! +5", x: W / 2, y: ship.y - 70, t: 1.2 }); }
           else { const full = eggs >= MAX_EGGS; if (!full) eggs++; paintEggs(); addScore(10); sfx.life(); haptic(25); pops.push({ text: full ? "⚡ Nest is full! +10" : "🥚 Extra egg! NandNest's got you", x: W / 2, y: ship.y - 70, t: 1.5 }); }
           explode(it.x, it.y, 14, ["#f3d27a", "#d4af37", "#fbf3ea"]);
         }
@@ -1722,7 +1736,7 @@ const sfx = (() => {
   cv.addEventListener("pointerdown", (e) => { e.preventDefault(); if (state !== "play") { if (state === "over" && party > 1.5) return; start(); } moveTo(e.clientX); });
   cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
   addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
-  const INTRO = "Tap to start, then drag to fly your nest. It shoots by itself: blast the weak-password asteroids before they crack your eggs. Grab 🔑 for rapid fire and the NandNest logo for an extra egg.";
+  const INTRO = "Hackers are hurling weak passwords at your nest. Your logins are the golden eggs, and NandNest is the padlock guarding them. Drag to fly: your nest shoots by itself. Grab 🔑 for rapid fire and the NandNest logo for an extra egg. Survive every wave!";
   $("gameBtn").onclick = () => {
     $("nestDlg").close(); $("gameDlg").showModal();
     requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = INTRO; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });

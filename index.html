@@ -168,6 +168,7 @@
       <button type="button" class="mrow" data-panel="binPanel" data-icon="trash"><b>The Void</b><small id="binRowSub">Recycle bin · deleted logins wait 30 days</small></button>
       <button type="button" class="mrow" data-panel="themePanel" data-icon="theme"><b>Appearance</b><small id="themeRowSub">Light or dark</small></button>
       <button type="button" class="mrow" id="tourBtn" data-icon="help"><b>How NandNest works</b><small>A quick tour of the basics</small></button>
+      <button type="button" class="mrow" data-panel="aboutPanel" data-icon="heart"><b>About NandNest</b><small>Who made it, and why</small></button>
       <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Security</b><small>Change vault password, erase vault</small></button>
       <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b><small>NandNest also locks itself after 5 minutes</small></button>
     </div>
@@ -208,6 +209,23 @@
         <button type="button" id="importBtn">Restore backup</button>
         <button type="button" id="csvBtn">Import from Chrome or another app</button>
       </div>
+    </div>
+    <div id="aboutPanel" class="mpanel hidden" data-title="About NandNest">
+      <div class="about center-t">
+        <img src="icon.svg" alt="" class="aboutlogo">
+        <p class="muted aboutver">Version 1.0 · Made in India 🇮🇳</p>
+        <p class="aboutby">Made with ❤️ by <b>Nandhu</b></p>
+      </div>
+      <h3 class="abouth">The story</h3>
+      <p>I kept forgetting my Instagram and other logins, and resetting passwords every week got old. So I built a cosy little nest to keep them all safe, and made it simple enough for anyone to use.</p>
+      <h3 class="abouth">Our vision</h3>
+      <p>A password manager so simple nobody struggles with it, and so private that not even we can see inside.</p>
+      <ul class="aboutlist">
+        <li>🔒 <b>Locked on your device.</b> Only your vault password opens it.</li>
+        <li>🙈 <b>We can't see your passwords.</b> Not even when you sync.</li>
+        <li>🚫 <b>No ads, no tracking, no accounts.</b></li>
+      </ul>
+      <p class="funline center-t" style="margin-top:12px">Psst... have you found the secret nest yet? 🥚</p>
     </div>
     <div id="binPanel" class="mpanel hidden" data-title="The Void">
       <p class="muted">Your recycle bin. Deleted logins float here for 30 days, then vanish for good. Tap Restore to bring one back.</p>
