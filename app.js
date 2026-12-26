@@ -515,7 +515,7 @@ $("entryForm").addEventListener("submit", async (e) => {
     if (x.pw !== fields.pw) { if (x.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5); fields.pwChanged = now; delete x.leaked; }
     Object.assign(x, fields);
   } else session.data.entries.push({ id: uid(), created: now, pwChanged: now, ...fields });
-  await persist(); $("entryDlg").close(); render(); toast(pick(SAVED_LINES));
+  await persist(); $("entryDlg").close(); render(); toast(pick(SAVED_LINES)); nestMystery();
 });
 $("entryDelete").onclick = async () => {
   const id = editingId; $("entryDlg").close(); askDelete(id);
@@ -1445,21 +1445,45 @@ const NEST_LINES = [
   });
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => h1.addEventListener(ev, cancel));
 })();
-// A comic bubble now and then, so people discover the secret: once a day, until they find it.
-const NEST_BUBBLES = ["Looking for the secret nest? Hold me 👀", "Hot hint: hold me for 2 seconds 🔥", "Hold me tight. I know where the nest is 🤫", "Still hunting? Hold me, don't just tap 🥚"];
-let bubbleTimer = null;
-function hideNestBubble() { const b = document.querySelector(".nestbubble"); if (b) { b.classList.add("out"); setTimeout(() => b.remove(), 250); } document.querySelector(".logohold")?.classList.remove("wiggle"); }
+// A comic bubble now and then, so people discover the secret: once a day. Before the nest is found it hints (without
+// giving it away); after, it invites them to play. The very first save plays a little mystery: a strange sound, the
+// logo wobbles, then "Did you hear that?". It happens once, and never after the nest is found.
+const NEST_BUBBLES = ["Hold on... did you hear something in the nest? 🪺", "Psst... the nest opens for those who wait 🔒", "Something's hiding in here... 👀", "Some secrets need a little patience 🥚", "Tap-tap people never find it. Be patient 😌"];
+const GAME_BUBBLES = ["Bored? Let's play Nest Defender 🎮", "Bored? The eggs need a hero. Nest Defender? 🚀", "Bored? Weak passwords won't blast themselves 🎮"];
+let bubbleTimer = null, mysteryTimers = [];
+const nestFound = () => { try { return !!localStorage.getItem("nandnest.nestfound"); } catch { return true; } };
+function hideNestBubble() { const b = document.querySelector(".nestbubble"); if (b) { b.classList.add("out"); setTimeout(() => b.remove(), 250); } document.querySelector(".logohold")?.classList.remove("wiggle", "shiver"); }
+const bubbleBlocked = () => !session || $("vaultView").classList.contains("hidden") || document.querySelector("dialog[open], .tour, .nestbubble") || window.scrollY > 40;
+function showNestBubble(text, onTap, ms = 6500) {
+  const h1 = document.querySelector("#vaultView .top h1"), b = document.createElement("div");
+  b.className = "nestbubble"; b.textContent = text; b.onclick = (e) => { e.stopPropagation(); hideNestBubble(); onTap?.(); };
+  h1.appendChild(b); setTimeout(() => { if (b.isConnected) hideNestBubble(); }, ms);
+}
+function wobbleLogo(cls = "wiggle") { const l = document.querySelector(".logohold"); if (!l) return; l.classList.remove("wiggle", "shiver"); void l.offsetWidth; l.classList.add(cls); }
 function scheduleNestBubble() {
   clearTimeout(bubbleTimer);
-  try { if (localStorage.getItem("nandnest.nestfound") || localStorage.getItem("nandnest.bubble") === new Date().toDateString()) return; } catch { return; }
+  try { if (localStorage.getItem("nandnest.bubble") === new Date().toDateString()) return; } catch { return; }
   bubbleTimer = setTimeout(() => {
-    if (!session || $("vaultView").classList.contains("hidden") || document.querySelector("dialog[open], .tour, .nestbubble") || window.scrollY > 40) return scheduleNestBubble();
+    if (bubbleBlocked()) return scheduleNestBubble();
     try { localStorage.setItem("nandnest.bubble", new Date().toDateString()); } catch {}
-    const h1 = document.querySelector("#vaultView .top h1"), b = document.createElement("div");
-    b.className = "nestbubble"; b.textContent = pick(NEST_BUBBLES); b.onclick = hideNestBubble;
-    h1.appendChild(b); document.querySelector(".logohold")?.classList.add("wiggle"); haptic(8);
-    setTimeout(hideNestBubble, 6500);
+    if (nestFound()) return showNestBubble(pick(GAME_BUBBLES), () => playGame(false));
+    showNestBubble(pick(NEST_BUBBLES)); wobbleLogo(); haptic(8);
   }, window.NN_BUBBLE_MS || 15000);
+}
+function nestMystery() {
+  try { if (nestFound() || localStorage.getItem("nandnest.mystery")) return; } catch { return; }
+  sfx.wake(); // the Save tap counts as a user gesture, so the sound is allowed to play later
+  mysteryTimers.forEach(clearTimeout); clearTimeout(bubbleTimer);
+  const at = (ms, fn) => mysteryTimers.push(setTimeout(fn, ms));
+  const run = () => {
+    if (bubbleBlocked()) return at(2000, run); // wait until the list is back on screen
+    try { localStorage.setItem("nandnest.mystery", "1"); localStorage.setItem("nandnest.bubble", new Date().toDateString()); } catch {}
+    sfx.mystery();
+    at(2000, () => { wobbleLogo("shiver"); haptic([25, 60, 25]); });
+    at(3200, () => { if (!document.querySelector("dialog[open]")) showNestBubble("Did you hear that? 👀", null, 9000); });
+    at(14000, () => { if (!nestFound() && !document.querySelector("dialog[open]")) { wobbleLogo("shiver"); haptic(15); } });
+  };
+  at(3000, run);
 }
 function openNest() {
   if (!session) return;
@@ -1536,6 +1560,9 @@ const sfx = (() => {
     over() { seq([523, 466, 392, 311, 233], "triangle", .14, .12); },
     best() { seq([523, 659, 784, 1047, 784, 1047, 1319], "square", .09, .07); },
     start() { seq([392, 523, 659, 784], "square", .07, .06); },
+    // Something stirring inside an egg: tap... tap, a small crack, a tiny peep. Soft on purpose.
+    mystery() { tone(2200, 0, .03, "square", .03, 1600); tone(2200, .38, .03, "square", .03, 1600); tone(2300, .62, .03, "square", .035, 1500);
+      setTimeout(() => crash(.14, .07, 5000), 1000); tone(1500, 1.35, .09, "sine", .05, 2600); tone(1700, 1.5, .12, "sine", .045, 2900); },
   };
 })();
 (() => {
@@ -1737,14 +1764,16 @@ const sfx = (() => {
   cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
   addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
   const INTRO = "Hackers are hurling weak passwords at your nest. Your logins are the golden eggs, and NandNest is the padlock guarding them. Drag to fly: your nest shoots by itself. Grab 🔑 for rapid fire and the NandNest logo for an extra egg. Survive every wave!";
-  $("gameBtn").onclick = () => {
-    $("nestDlg").close(); $("gameDlg").showModal();
+  let backToNest = true;
+  window.playGame = (fromNest = true) => {
+    backToNest = fromNest; $("nestDlg").close(); $("gameDlg").showModal();
     requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = INTRO; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
   };
+  $("gameBtn").onclick = () => playGame(true);
   $("gameClose").onclick = () => $("gameDlg").close();
   const paintMute = () => { $("gMute").textContent = sfx.muted ? "🔇" : "🔊"; $("gMute").setAttribute("aria-label", sfx.muted ? "Sound off" : "Sound on"); };
   $("gMute").onclick = () => { sfx.toggle(); sfx.wake(); paintMute(); if (!sfx.muted) sfx.key(); }; paintMute();
-  $("gameDlg").addEventListener("close", () => { cancelAnimationFrame(raf); state = "ready"; setTimeout(() => { if (session && !$("nestDlg").open) $("nestDlg").showModal(); }, 50); });
+  $("gameDlg").addEventListener("close", () => { cancelAnimationFrame(raf); state = "ready"; setTimeout(() => { if (backToNest && session && !$("nestDlg").open) $("nestDlg").showModal(); }, 50); });
 })();
 
 // ---------- first-time tour: points at each thing where it lives ----------
@@ -1763,7 +1792,6 @@ function startTour(replay) {
     { el: () => $("menuBtn"), title: "Everything else lives here", text: IS_ANDROID
         ? "Turn on Autofill in apps to fill logins inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
         : "Check password health, make strong passwords, download a backup, and replay this tour any time." },
-    { el: () => document.body, center: true, title: "Psst... one more thing 🤫", text: "There's a secret nest hidden somewhere in NandNest. 🥚 Whoever finds it wins an iPhone 20!", teaser: true },
   ].filter(s => s.el());
   if (!steps.length) return;
   window.scrollTo(0, 0);
