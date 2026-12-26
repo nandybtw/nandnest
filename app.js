@@ -1440,7 +1440,7 @@ const NEST_LINES = [
   const HOLD = 2000; let t = null;
   const cancel = () => { clearTimeout(t); t = null; wrap.classList.remove("holding"); };
   h1.addEventListener("pointerdown", e => {
-    if (e.button > 0) return; cancel(); hideNestBubble(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
+    if (e.button > 0) return; cancel(); hideNestBubble(); sfx.wake(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
     t = setTimeout(() => { cancel(); haptic(40); openNest(); }, HOLD);
   });
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => h1.addEventListener(ev, cancel));
@@ -1499,8 +1499,9 @@ function openNest() {
   ];
   $("nestStats").replaceChildren(...stats.map(([n, l]) => { const d = document.createElement("div"), b = document.createElement("b"), sp = document.createElement("span"); b.textContent = n; sp.textContent = l; d.append(b, sp); return d; }));
   $("nestLine").textContent = pick(NEST_LINES, $("nestLine").textContent);
-  $("nestTitle").textContent = first ? "Wow, you actually found it! 🎉" : "You found the secret nest";
-  $("nestPrize").hidden = !first;
+  $("nestTitle").textContent = first ? "Congratulations! 🎉" : "Welcome back to the nest 🪺";
+  $("nestSub").textContent = first ? "You found the secret nest. Here's your prize 👇" : "Your secret arcade is open.";
+  if (first) sfx.cheer();
   const pop = document.querySelector(".nestpop"); pop.classList.remove("go"); void pop.offsetWidth; pop.classList.add("go");
   $("nestDlg").showModal();
 }
@@ -1560,6 +1561,9 @@ const sfx = (() => {
     over() { seq([523, 466, 392, 311, 233], "triangle", .14, .12); },
     best() { seq([523, 659, 784, 1047, 784, 1047, 1319], "square", .09, .07); },
     start() { seq([392, 523, 659, 784], "square", .07, .06); },
+    // A small crowd cheering: clap-like noise bursts under a happy fanfare.
+    cheer() { for (let i = 0; i < 14; i++) setTimeout(() => crash(.06, .05 + Math.random() * .04, 3000 + Math.random() * 3000), i * 70 + Math.random() * 40);
+      seq([523, 659, 784, 1047, 784, 1047, 1319], "square", .1, .05); tone(1568, .75, .35, "triangle", .06); },
     // Something stirring inside an egg: tap... tap, a small crack, a tiny peep. Soft on purpose.
     mystery() { tone(2200, 0, .03, "square", .03, 1600); tone(2200, .38, .03, "square", .03, 1600); tone(2300, .62, .03, "square", .035, 1500);
       setTimeout(() => crash(.14, .07, 5000), 1000); tone(1500, 1.35, .09, "sine", .05, 2600); tone(1700, 1.5, .12, "sine", .045, 2900); },

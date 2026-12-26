@@ -536,8 +536,11 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .tour-tip.teaser p { padding: 10px 12px; border-radius: 12px; font-weight: 700; color: #800404; background: rgba(212,175,55,.16); border: 1px dashed rgba(212,175,55,.75); }
 :root[data-theme="dark"] .tour-tip.teaser p { color: #f3d27a; }
 .tour-skip[hidden] { display: none; }
-.nestprize { text-align: left; margin: 4px 0 10px; padding: 12px 14px; border-radius: 14px; background: rgba(212,175,55,.14); border: 1px dashed rgba(212,175,55,.7); font-size: .92rem; line-height: 1.45; }
-.nestprize p { margin: 0 0 6px; }
+.nestsub { margin: -4px 0 14px; font-size: .95rem; opacity: .8; }
+.nestline { font-size: .9rem; opacity: .75; margin: 12px 0 4px; }
+.gamehero #gameBtn { font-size: 1.15rem; min-height: 54px; animation: playpulse 1.8s ease-in-out infinite; }
+@keyframes playpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(212,175,55,.55), 0 6px 18px rgba(212,175,55,.35); transform: scale(1); } 50% { box-shadow: 0 0 0 10px rgba(212,175,55,0), 0 6px 22px rgba(212,175,55,.5); transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .gamehero #gameBtn { animation: none; } }
 .nestprize .small-note { margin: 0; font-weight: 700; color: #800404; }
 :root[data-theme="dark"] .nestprize .small-note { color: #f3d27a; }
 .tour-next { margin-left: auto; }
