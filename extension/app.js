@@ -1051,7 +1051,7 @@ function setSyncBadge(state, detail) {
   const b = $("syncBadge");
   const t = { off: "Sync off", idle: "Sync on", busy: "Syncing…", ok: "Synced", error: "Sync problem", offline: "Offline" }[state];
   b.textContent = t; b.dataset.state = state; if ($("syncRowSub")) $("syncRowSub").textContent = state === "off" ? "Off. Use the same vault on phone and computer" : t;
-  b.style.color = state === "error" ? "var(--danger)" : state === "ok" ? "var(--ok)" : "";
+  b.style.color = state === "error" ? "#ffb3a7" : ""; // the header is burgundy or black, so red and green text would be hard to read
   const on = state !== "off";
   $("syncStateVal").textContent = on ? (state === "error" ? "Problem" : state === "offline" ? "Offline" : "On ✓") : "Off";
   $("syncStateVal").dataset.state = on ? (state === "error" ? "error" : "on") : "off";

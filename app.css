@@ -268,6 +268,8 @@ button.linkish { display: block; margin: 14px auto 0; background: none; border: 
 :root[data-theme="dark"] #menuDlg::backdrop { background: rgba(0,0,0,.35); }
 #menuDlg .mrow .mic { background: rgba(255,255,255,.45); }
 :root[data-theme="dark"] #menuDlg .mrow .mic { background: rgba(255,255,255,.07); }
+#menuDlg .mrow.lockrow .mic { background: var(--accent); }
+:root[data-theme="dark"] #menuDlg .mrow.lockrow .mic { background: linear-gradient(135deg, #f3d27a, #d4af37 45%, #a8801f); }
 
 /* motion: screens fade up, menu panels slide, sheets slide down when closing */
 @keyframes viewIn { from { opacity: 0; transform: translateY(12px) scale(.99); } to { opacity: 1; transform: none; } }
