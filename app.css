@@ -511,7 +511,7 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .gamecard { max-width: 380px; margin: 0 auto; }
 .gamescore { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
 :root[data-theme="dark"] .gamescore { color: #e3bf4f; }
-#gCanvas { display: block; width: 100%; height: min(460px, 56vh); margin: 10px 0 6px; border-radius: 16px; background: linear-gradient(180deg, var(--soft), transparent); border: 1px solid var(--line); touch-action: none; cursor: pointer; }
+#gCanvas { display: block; width: 100%; height: min(560px, 60vh); margin: 10px 0 6px; border-radius: 16px; background: linear-gradient(180deg, var(--soft), transparent); border: 1px solid var(--line); touch-action: none; cursor: pointer; }
 /* hold the whole title, and the comic bubble that hints at it */
 #vaultView .top h1.holdable { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; cursor: default; }
 .nestbubble { position: absolute; left: 2px; top: calc(100% + 12px); z-index: 5; white-space: nowrap; font-size: .88rem; font-weight: 800; line-height: 1.2; letter-spacing: 0; color: #800404; background: #fff;
@@ -529,7 +529,7 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 @keyframes wiggle { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-14deg) scale(1.08); } 30% { transform: rotate(11deg) scale(1.08); } 45% { transform: rotate(-7deg); } 60% { transform: rotate(4deg); } 75% { transform: rotate(0) translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .nestbubble, .nestbubble.out, .logohold.wiggle .mini, .logohold.shiver .mini { animation: none; } }
 .gmute { min-height: 32px; padding: 2px 8px; font-size: 1rem; border-radius: 10px; }
-#gMsg { min-height: 3.9em; margin: 4px 0 8px; display: flex; align-items: center; justify-content: center; }
+#gMsg { min-height: 4.6em; margin: 4px 0 8px; display: flex; align-items: center; justify-content: center; }
 
 .glives { display: inline-flex; gap: 3px; align-items: center; }
 .glives img { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 6px rgba(212,175,55,.8); animation: lifepop .35s cubic-bezier(.3,1.6,.5,1); }
