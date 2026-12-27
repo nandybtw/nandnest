@@ -482,15 +482,15 @@ dialog .card:has(> .xclose) > h2:first-of-type, dialog .card:has(> .xclose) > h3
 .bigcheck svg { width: 40px; height: 40px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes popin { from { transform: scale(.4); opacity: 0; } }
 
-/* ---------- Secret nest: hold the header logo 2s ---------- */
+/* ---------- Secret nest: hold the header logo 1.5s ---------- */
 .logohold { position: relative; display: inline-block; vertical-align: -6px; margin-right: 8px; border-radius: 12px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .logohold .mini { margin-right: 0 !important; vertical-align: top !important; display: block; pointer-events: none; }
 .logohold::after { content: ""; position: absolute; inset: -5px; border-radius: 15px; padding: 3px; pointer-events: none;
   background: conic-gradient(#f3d27a calc(var(--p, 0) * 1turn), transparent 0);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .15s; }
 @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
-.logohold.holding::after { opacity: 1; animation: holdfill 2s linear forwards; }
-.logohold.holding .mini { transform: scale(.94); transition: transform 2s ease-in; }
+.logohold.holding::after { opacity: 1; animation: holdfill 1.5s linear forwards; }
+.logohold.holding .mini { transform: scale(.94); transition: transform 1.5s ease-in; }
 @keyframes holdfill { to { --p: 1; } }
 .nestcard { max-width: 380px; margin: 0 auto; }
 .nestpop { position: relative; width: 84px; height: 84px; margin: 6px auto 14px; }
@@ -578,7 +578,7 @@ button.danger.solid:hover, button.danger.solid:active { background: #b92e24; col
 /* No blue Android tap flash: our own quiet press tint shows instead */
 html, * { -webkit-tap-highlight-color: transparent; }
 #gCanvas { background: #12040a; border-color: rgba(212,175,55,.35); }
-.glives { font-size: .85rem; letter-spacing: -2px; }
+.glives svg { width: 22px; height: 20px; } .glives .hb { fill: #3a0508; stroke: #3a0508; stroke-width: 1.6; } .glives .hf { fill: #ff2d3d; stroke: none; } .glives .hs { fill: #fff; stroke: none; } .gamehead { display: flex; flex-direction: column; line-height: 1.3; white-space: nowrap; } .glives .lost .hf { fill: #5c4a4b; } .glives .lost .hs { display: none; }
 .about { padding: 6px 0 4px; }
 .aboutlogo { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 8px 24px rgba(128,4,4,.3); }
 .about h2 { margin: 10px 0 2px; }

@@ -1772,7 +1772,7 @@ function swipeable(el, x) {
   return wrap;
 }
 
-// ---------- secret: hold the header logo for 2 seconds for a little stats surprise ----------
+// ---------- secret: hold the header logo for 1.5 seconds for a little stats surprise ----------
 const NEST_LINES = [
   "Look at you, holding on longer than most relationships.",
   "Secret unlocked. Tell no one. Okay, tell one friend.",
@@ -1809,7 +1809,7 @@ const NEST_LINES = [
     }, ms);
   }
   window.startGameFlip = () => flipCycle(6000);
-  const HOLD = 2000; let t = null, downAt = 0;
+  const HOLD = 1500; let t = null, downAt = 0;
   const cancel = () => { clearTimeout(t); t = null; wrap.classList.remove("holding"); };
   h1.addEventListener("pointerdown", e => {
     if (e.button > 0) return; downAt = Date.now(); if (flipping()) return; cancel(); hideNestBubble(); sfx.wake(); void wrap.offsetWidth; wrap.classList.add("holding"); haptic(6);
@@ -1881,9 +1881,10 @@ function openNest() {
 $("nestDone").onclick = () => $("nestDlg").close();
 
 // ---------- secret mini game: Nest Defender (an original 90s-style arcade shooter) ----------
-// The base at the bottom is your privacy. The nest is the ship that defends it: three golden eggs are its
-// lives, a padlock is its cannon. Anything that gets past the ship damages the base. Lose all eggs or the
-// base and it's over. Keys give rapid fire, the NandNest logo gives an egg back or repairs the base.
+// The base at the bottom is your privacy. The nest is the ship that defends it: golden eggs on
+// board, a padlock for a cannon. Anything that gets past the ship damages the base. Lose all hearts or the
+// base and it's over. Pickups: key = double shooter, NandNest logo = a heart and a base repair, shield =
+// ship and base protected for a while, sparks (dropped by enemies) = energy for the laser.
 const GAME_OVER_LINES = [
   "The base needs you back. Rematch?",
   "The weak passwords won this round. Run it back?",
@@ -1902,7 +1903,7 @@ const WAVES = [
   { name: "The Mega Breach", line: "It came for your privacy itself. 😈", kind: "boss", hp: 1, dmg: 8, rocks: null, boss: true },
 ];
 const POPUPS = [["AD", "Ad skipped."], ["Spin & Win", "You lose."], ["Allow?", "Block. 🚫"], ["Cookies?", "No crumbs left. 🍪"]];
-const BOSS_HP = 150;
+const BOSS_HP = 105;
 // 8-bit style sounds made on the fly (no sound files): square waves and noise, like old arcade cabinets.
 const sfx = (() => {
   let ac = null, muted = false, noise = null;
@@ -1997,23 +1998,30 @@ const sfx = (() => {
   const cv = $("gCanvas"), cx = cv.getContext("2d");
   let W = 340, H = 460, raf = 0, state = "ready", score = 0, best = +(localStorage.getItem(GAME_BEST_KEY) || 0);
   let ship, last = 0, t = 0, bullets = [], rocks = [], items = [], bits = [], pops = [], stars = [], confetti = [], shots = [], boss = null, won = false;
-  let eggs = 3, fireIn = 0, rapid = 0, rockIn = 1, keyIn = 6, logoIn = 8, hurt = 0, shake = 0, party = 0, passed = false, startBest = 0, wave = 0, waveT = 0, banner = 0;
-  let base = 100, baseHit = 0, scene = null, fell = "";
-  const WAVE_LEN = 30, MAX_EGGS = 3;
+  let lives = 4, fireIn = 0, rapid = 0, rockIn = 1, keyIn = 6, logoIn = 8, hurt = 0, shake = 0, party = 0, passed = false, startBest = 0, wave = 0, waveT = 0, banner = 0;
+  let base = 100, baseHit = 0, scene = null, fell = "", cargo = 3, shield = 0, shieldIn = 10, energy = 0, laser = 0, laserTick = 0;
+  const WAVE_LEN = 30, MAX_LIVES = 4, SHIELD_TIME = 6, LASER_TIME = 2, SPARK = 15;
+  const FIRE = [.3, .28, .26, .24, .22]; // seconds between shots: the cannon gets faster every wave
   const BEAM_HITS = 7, BEAM_TIME = 3; // land this many shots while the boss charges to break its beam
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const logo = new Image(); logo.onerror = () => { if (!logo.src.endsWith(".svg")) logo.src = "icon.svg"; }; logo.src = "icon-192.png";
-  const paintEggs = () => { $("gLives").textContent = "🥚".repeat(eggs); $("gLives").setAttribute("aria-label", eggs + (eggs === 1 ? " egg" : " eggs") + " left"); };
+  // 90s-style pixel hearts, filled for lives left and hollow for lives lost
+  const HEART = ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"];
+  const heartPath = HEART.map((r, y) => [...r].map((c, x) => c === "1" ? `M${x} ${y}h1v1h-1z` : "").join("")).join("");
+  const paintLives = () => {
+    $("gLives").innerHTML = Array.from({ length: MAX_LIVES }, (_, k) => `<svg viewBox="-1 -1 9 8" shape-rendering="crispEdges" class="${k < lives ? "" : "lost"}" aria-hidden="true"><path class="hb" d="${heartPath}"/><path class="hf" d="${heartPath}"/><path class="hs" d="M1 1h1v1h-1z"/></svg>`).join("");
+    $("gLives").setAttribute("aria-label", lives + (lives === 1 ? " life" : " lives") + " left");
+  };
   function size() {
     const r = cv.getBoundingClientRect(); W = r.width || 340; H = r.height || 460;
     cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.lineJoin = "round";
     stars = Array.from({ length: 60 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: .3 + Math.random() * .9 }));
   }
   function reset() {
-    ship = { x: W / 2, y: H - 108, w: 84 }; base = 100; baseHit = 0; scene = null; fell = "";
+    ship = { x: W / 2, y: H - 108, w: 84 }; base = 100; baseHit = 0; scene = null; fell = ""; shield = 0; shieldIn = 10; energy = 0; laser = 0;
     score = 0; t = 0; bullets = []; rocks = []; items = []; bits = []; pops = []; confetti = []; shots = []; boss = null; won = false;
-    eggs = MAX_EGGS; fireIn = 0; rapid = 0; rockIn = 1.2; keyIn = 7 + Math.random() * 3; logoIn = 14; wave = 0; waveT = 0; banner = 2.4; hurt = 0; shake = 0; party = 0; passed = false; startBest = best;
-    $("gScore").textContent = "0"; paintEggs();
+    lives = MAX_LIVES; fireIn = 0; rapid = 0; rockIn = 1.2; keyIn = 7 + Math.random() * 3; logoIn = 14; wave = 0; waveT = 0; banner = 2.4; hurt = 0; shake = 0; party = 0; passed = false; startBest = best;
+    $("gScore").textContent = "0"; paintLives();
   }
   function burst(n) {
     const cols = ["#d4af37", "#f3d27a", "#800404", "#b3262b", "#fbf3ea", "#1f8a4c"];
@@ -2030,7 +2038,7 @@ const sfx = (() => {
     const r = kind === "popup" ? Math.max(20, tw / 2 + 8) : kind === "pw" ? Math.max(24, tw / 2 + 12) * (big ? 1.3 : 1) : Math.max(28, tw / 2 + 10);
     const hp = small ? 1 : w.hp + (big ? 1 : 0), dmg = from ? 5 : w.dmg;
     const pts = Array.from({ length: 9 }, (_, i) => ({ a: i / 9 * Math.PI * 2, d: .78 + Math.random() * .3 }));
-    const speed = { pw: 84 + Math.min(t, 30) * 1.1, site: 112, popup: 125, app: 112, hacker: 82 }[kind] + Math.random() * 26;
+    const speed = { pw: 84 + Math.min(t, 30) * 1.1, site: 98, popup: 108, app: 100, hacker: 78 }[kind] + Math.random() * 26;
     const x = from ? from.x : r + Math.random() * (W - r * 2);
     rocks.push({ kind, label, quip, big, hp, max: hp, dmg, r, pts, x: Math.max(r, Math.min(W - r, x)), y: from ? from.y : -r, vy: speed,
       vx: kind === "hacker" ? 0 : kind === "site" ? (Math.random() < .5 ? -1 : 1) * (60 + Math.random() * 40) : from ? from.dir * 90 : (Math.random() - .5) * 50,
@@ -2049,8 +2057,8 @@ const sfx = (() => {
     cx.fillStyle = "rgba(243,210,122,.85)"; cx.beginPath(); cx.moveTo(s.x - 12, y + 22); cx.lineTo(s.x, y + 22 + fl); cx.lineTo(s.x + 12, y + 22); cx.fill();
     cx.fillStyle = "rgba(255,140,60,.9)"; cx.beginPath(); cx.moveTo(s.x - 6, y + 22); cx.lineTo(s.x, y + 22 + fl * .6); cx.lineTo(s.x + 6, y + 22); cx.fill();
     // eggs (your logins) sitting in the nest
-    for (let k = 0; k < eggs; k++) {
-      const ex = s.x + (k - (eggs - 1) / 2) * 14, ey = y - 4 - (k % 2) * 3;
+    for (let k = 0; k < cargo; k++) {
+      const ex = s.x + (k - (cargo - 1) / 2) * 14, ey = y - 4 - (k % 2) * 3;
       const g = cx.createLinearGradient(ex - 6, ey - 8, ex + 6, ey + 8); g.addColorStop(0, "#f3d27a"); g.addColorStop(1, "#a8801f");
       cx.fillStyle = g; cx.beginPath(); cx.ellipse(ex, ey, 6, 8, 0, 0, 7); cx.fill();
     }
@@ -2063,6 +2071,9 @@ const sfx = (() => {
     cx.strokeStyle = "#d4af37"; cx.lineWidth = 3; cx.lineCap = "round"; cx.beginPath(); cx.moveTo(x0 - 3, y); cx.lineTo(x0 + s.w + 3, y); cx.stroke();
     cx.strokeStyle = "rgba(243,210,122,.55)"; cx.lineWidth = 1.5;
     for (let k = 1; k < 4; k++) { cx.beginPath(); cx.moveTo(x0 + k * 9, y + 3); cx.quadraticCurveTo(s.x, y + 10 + k * 8, x0 + s.w - k * 9, y + 3); cx.stroke(); }
+    if (shield > 0 && (shield > 1.5 || Math.floor(shield * 8) % 2)) { // bubble; blinks when nearly over
+      cx.fillStyle = "rgba(127,212,255,.16)"; cx.strokeStyle = "#7fd4ff"; cx.lineWidth = 2.5; cx.beginPath(); cx.ellipse(s.x, y - 2, s.w / 2 + 14, 40, 0, 0, 7); cx.fill(); cx.stroke();
+    }
     if (rapid > 0) { cx.strokeStyle = `rgba(243,210,122,${.4 + Math.sin(t * 20) * .3})`; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(s.x, y + 4, s.w / 2 + 10, 30, 0, 0, 7); cx.stroke(); }
   }
   function drawApp(r) { // a shady "password app" tile with a cracked, crooked padlock
@@ -2160,19 +2171,37 @@ const sfx = (() => {
   function ground(y, c = "#3a1216") { cx.fillStyle = c; cx.beginPath(); cx.moveTo(-20, H + 20); cx.lineTo(-20, y + 14); cx.quadraticCurveTo(W / 2, y - 14, W + 20, y + 14); cx.lineTo(W + 20, H + 20); cx.fill(); cx.strokeStyle = "rgba(212,175,55,.45)"; cx.lineWidth = 1.5; cx.stroke(); }
   function drawHome() { // the base during play, with its life bar
     ground(H - 28); drawBase(W / 2, H - 30, .72, base, baseHit);
+    if (shield > 0 && (shield > 1.5 || Math.floor(shield * 8) % 2)) { cx.fillStyle = "rgba(127,212,255,.14)"; cx.strokeStyle = "#7fd4ff"; cx.lineWidth = 2.5; cx.beginPath(); cx.ellipse(W / 2, H - 26, W / 2 - 14, 46, 0, Math.PI, 0); cx.fill(); cx.stroke(); }
     if (baseHit > 0) { cx.fillStyle = `rgba(255,59,48,${baseHit * .45})`; cx.fillRect(-10, H - 74, W + 20, 90); }
-    const bw = W - 24, col = base > 60 ? "#2fae66" : base > 30 ? "#e0a21e" : "#ff3b30";
-    cx.fillStyle = "rgba(0,0,0,.65)"; cx.beginPath(); cx.roundRect(12, H - 22, bw, 16, 8); cx.fill();
-    if (base > 0) { cx.fillStyle = col; cx.beginPath(); cx.roundRect(12, H - 22, Math.max(12, bw * base / 100), 16, 8); cx.fill(); }
-    cx.strokeStyle = "rgba(243,210,122,.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect(12, H - 22, bw, 16, 8); cx.stroke();
-    cx.font = "900 11px system-ui, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.lineWidth = 3; cx.strokeStyle = "rgba(0,0,0,.65)";
-    const tx = `YOUR PRIVACY  ${Math.ceil(base)}%`; cx.strokeText(tx, W / 2, H - 13.5); cx.fillStyle = "#fff"; cx.fillText(tx, W / 2, H - 13.5);
+    const gap = 8, w1 = (W - 24 - gap) * .6, w2 = W - 24 - gap - w1, full = energy >= 100, pulse = Math.sin(t * 9) > 0;
+    bar(12, w1, base / 100, base > 60 ? "#2fae66" : base > 30 ? "#e0a21e" : "#ff3b30", `PRIVACY ${Math.ceil(base)}%`);
+    bar(12 + w1 + gap, w2, laser > 0 ? laser / LASER_TIME : energy / 100, full && pulse ? "#bfe9ff" : "#2b9fd9", laser > 0 ? "LASER!" : full ? "LASER READY" : "⚡ ENERGY");
   }
+  function bar(x, w, f, col, text) {
+    const y = H - 22, h = 16; f = Math.max(0, Math.min(1, f));
+    cx.fillStyle = "rgba(0,0,0,.65)"; cx.beginPath(); cx.roundRect(x, y, w, h, 8); cx.fill();
+    if (f > 0) { cx.save(); cx.beginPath(); cx.roundRect(x, y, w, h, 8); cx.clip(); cx.fillStyle = col; cx.fillRect(x, y, w * f, h); cx.restore(); }
+    cx.strokeStyle = "rgba(243,210,122,.7)"; cx.lineWidth = 1.5; cx.beginPath(); cx.roundRect(x, y, w, h, 8); cx.stroke();
+    cx.font = "900 11px system-ui, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.lineWidth = 3; cx.strokeStyle = "rgba(0,0,0,.65)";
+    cx.strokeText(text, x + w / 2, y + 8.5); cx.fillStyle = "#fff"; cx.fillText(text, x + w / 2, y + 8.5);
+  }
+  // The laser: a full energy bar shows a round button. Tap it, press Space, click the mouse, or tap with a second finger.
+  const LB = () => ({ x: W - 36, y: H - 168, r: 27 });
+  function drawLaser() {
+    if (laser > 0) {
+      const w = 34 * Math.min(1, laser * 4) + Math.sin(t * 50) * 4, y0 = ship.y - 34; cx.fillStyle = "rgba(127,212,255,.35)"; cx.fillRect(ship.x - w / 2 - 8, 0, w + 16, y0); cx.fillStyle = "rgba(190,233,255,.8)"; cx.fillRect(ship.x - w / 2, 0, w, y0); cx.fillStyle = "#fff"; cx.fillRect(ship.x - w / 5, 0, w / 2.5, y0);
+    } else if (energy >= 100) {
+      const b = LB(), r = b.r + Math.sin(t * 8) * 2; cx.fillStyle = "rgba(43,159,217,.85)"; cx.strokeStyle = "#e8f8ff"; cx.lineWidth = 3; cx.beginPath(); cx.arc(b.x, b.y, r, 0, 7); cx.fill(); cx.stroke();
+      spark(b.x, b.y - 6, 1.15, "#fff"); cx.fillStyle = "#fff"; cx.font = "900 10px system-ui, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("LASER", b.x, b.y + 14);
+    }
+  }
+  function spark(x, y, sc, col) { cx.save(); cx.translate(x, y); cx.scale(sc, sc); cx.fillStyle = col; cx.beginPath(); [[2, -10], [-7, 2], [-1, 2], [-2, 10], [7, -2], [1, -2]].forEach(([a, b], i) => i ? cx.lineTo(a, b) : cx.moveTo(a, b)); cx.closePath(); cx.fill(); cx.restore(); }
+  function fireLaser() { if (state !== "play" || energy < 100 || laser > 0) return false; energy = 0; laser = LASER_TIME; laserTick = 0; shake = .4; sfx.beam(); haptic([40, 30, 80]); return true; }
 
   // ----- cut-scenes: short drawn moments with a caption. Tap = next, SKIP = straight to the end. -----
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const mix = (a, b, x) => a + (b - a) * ease(x);
-  function actShip(x, y, sc = 1, rot = 0, n = MAX_EGGS) { const o = [ship, eggs, hurt, rapid]; cx.save(); cx.translate(x, y); cx.rotate(rot); cx.scale(sc, sc); ship = { x: 0, y: 0, w: 84 }; eggs = n; hurt = rapid = 0; drawShip(); [ship, eggs, hurt, rapid] = o; cx.restore(); }
+  function actShip(x, y, sc = 1, rot = 0, n = 3) { const o = [ship, cargo, hurt, rapid, shield]; cx.save(); cx.translate(x, y); cx.rotate(rot); cx.scale(sc, sc); ship = { x: 0, y: 0, w: 84 }; cargo = n; hurt = rapid = shield = 0; drawShip(); [ship, cargo, hurt, rapid, shield] = o; cx.restore(); }
   function actBoss(x, y, sc = 1, hp = BOSS_HP, look = 0) { const o = [boss, ship]; cx.save(); cx.translate(x, y); cx.scale(sc, sc); boss = { x: 0, y: 0, w: 200, h: 86, hp, flash: 0, dying: 0, t, still: true }; ship = { x: look, y: 0, w: 84 }; drawBoss(); [boss, ship] = o; cx.restore(); }
   const PTS = [1, .85, 1.05, .9, 1, .82, 1.04, .9, .96].map((d, i) => ({ a: i / 9 * Math.PI * 2, d }));
   function actFoe(kind, label, x, y, sc = 1, rot = 0) { cx.save(); cx.translate(x, y); cx.rotate(rot); cx.scale(sc, sc); cx.font = "800 13px system-ui, sans-serif"; drawRock({ kind, label, x: 0, y: 0, rot: 0, flash: 0, hp: 1, max: 1, r: Math.max(30, cx.measureText(label).width / 2 + 12), pts: PTS }); cx.restore(); }
@@ -2196,7 +2225,7 @@ const sfx = (() => {
       cx.strokeStyle = "rgba(243,210,122,.4)"; cx.lineWidth = 2; for (let k = 0; k < 16; k++) { const x = (k * 53) % W, y = ((k * 97 + a * 620) % (H + 80)) - 40; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x, y + 46); cx.stroke(); }
       actShip(W / 2 + Math.sin(a * 3) * 10, mix(H + 40, H * .5, p * 2.2), 1.7, Math.sin(a * 3) * .05); if (a > .9) { big("NEST DEFENDER", H * .22, Math.min(32, W / 10.5) * mix(1.5, 1, (a - .9) * 3)); } } },
   ];
-  const shipDown = { s: 2.8, say: "The last egg cracks. The ship is down, and nothing stands between them and the base.", on: () => { sfx.powerDown(); }, draw: (p, a) => { ground(G()); drawBase(W * .7, G() + 2, .9, 40); const y = mix(H * .1, G() - 12, p * 1.3); actShip(mix(W * .1, W * .32, p * 1.3), y, 1.1, .5 + a * .5, 0); if (Math.random() < .3 && p < .8) explode(mix(W * .1, W * .32, p * 1.3), y, 2, ["#ff8a80", "#8a7a76"]); } };
+  const shipDown = { s: 2.8, say: "The last heart breaks. The ship is down, and nothing stands between them and the base.", on: () => { sfx.powerDown(); }, draw: (p, a) => { ground(G()); drawBase(W * .7, G() + 2, .9, 40); const y = mix(H * .1, G() - 12, p * 1.3); actShip(mix(W * .1, W * .32, p * 1.3), y, 1.1, .5 + a * .5, 0); if (Math.random() < .3 && p < .8) explode(mix(W * .1, W * .32, p * 1.3), y, 2, ["#ff8a80", "#8a7a76"]); } };
   const baseDown = { s: 2.8, say: "The shield flickers once, twice... and the base goes dark.", on: () => { sfx.powerDown(); setTimeout(() => scene && boom(W / 2, G() - 30, 40), 1300); }, draw: (p, a) => { ground(G()); drawBase(W / 2, G() + 2, 1.3, a > 1.3 ? 0 : 12, a > 1.3 ? 0 : 1); } };
   const LOSS = [
     [ // Lazy Locks
@@ -2274,7 +2303,13 @@ const sfx = (() => {
     drawHome();
     for (const it of items) {
       const y = it.y + Math.sin(it.ph) * 4;
-      if (it.type === "logo") {
+      if (it.type === "spark") { cx.fillStyle = "rgba(127,212,255,.25)"; cx.beginPath(); cx.arc(it.x, y, 13, 0, 7); cx.fill(); spark(it.x, y, .95, "#7fd4ff"); }
+      else if (it.type === "shield") {
+        cx.save(); cx.translate(it.x, y); cx.fillStyle = "rgba(127,212,255,.22)"; cx.beginPath(); cx.arc(0, 0, 23 + Math.sin(it.ph * 2) * 2, 0, 7); cx.fill();
+        cx.fillStyle = "#2b9fd9"; cx.strokeStyle = "#e8f8ff"; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(0, -14); cx.quadraticCurveTo(7, -9, 13, -9); cx.quadraticCurveTo(13, 8, 0, 15); cx.quadraticCurveTo(-13, 8, -13, -9); cx.quadraticCurveTo(-7, -9, 0, -14); cx.fill(); cx.stroke();
+        cx.strokeStyle = "#fff"; cx.beginPath(); cx.moveTo(-5, 0); cx.lineTo(-1, 5); cx.lineTo(6, -4); cx.stroke(); cx.restore();
+      }
+      else if (it.type === "logo") {
         const sz = 32 + Math.sin(it.ph * 2) * 3;
         cx.save(); cx.strokeStyle = "#f3d27a"; cx.lineWidth = 2.5; cx.shadowColor = "rgba(243,210,122,.95)"; cx.shadowBlur = 14; cx.beginPath(); cx.arc(it.x, y, sz / 2 + 5, 0, 7); cx.stroke(); cx.shadowBlur = 0;
         cx.beginPath(); cx.roundRect(it.x - sz / 2, y - sz / 2, sz, sz, 8); cx.clip();
@@ -2282,9 +2317,10 @@ const sfx = (() => {
         cx.restore();
       } else {
         cx.font = "26px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle";
-        cx.fillStyle = "rgba(243,210,122,.25)"; cx.beginPath(); cx.arc(it.x, y, 20, 0, 7); cx.fill(); cx.fillText("🔑", it.x, y);
+        cx.fillStyle = "rgba(243,210,122,.25)"; cx.beginPath(); cx.arc(it.x, y, 20, 0, 7); cx.fill(); cx.fillStyle = "#fff"; cx.fillText("🔑", it.x, y);
       }
     }
+    drawLaser();
     for (const r of rocks) drawRock(r);
     if (boss) drawBoss();
     for (const p of shots) { cx.fillStyle = "rgba(255,80,70,.35)"; cx.beginPath(); cx.arc(p.x, p.y, 8, 0, 7); cx.fill(); cx.fillStyle = "#ff6b5e"; cx.beginPath(); cx.arc(p.x, p.y, 4.5, 0, 7); cx.fill(); }
@@ -2319,12 +2355,14 @@ const sfx = (() => {
   }
   const addScore = (n) => { score += n; $("gScore").textContent = score; };
   function crack(who) {
-    eggs--; paintEggs(); hurt = 1.6; shake = .5; sfx.hit(); haptic(70);
+    if (shield > 0) return;
+    lives--; paintLives(); hurt = 1.6; shake = .5; sfx.hit(); haptic(70);
     explode(ship.x, ship.y - 6, 22, ["#f3d27a", "#fbf3ea", "#d63a2f"]);
-    pops.push({ text: `${who} cracked an egg! 🥚💥`, x: W / 2, y: ship.y - 60, t: 1.5, bad: true });
-    if (eggs <= 0) { fell = "ship"; over(); }
+    pops.push({ text: `${who} hit you! -1 life 💔`, x: W / 2, y: ship.y - 60, t: 1.5, bad: true });
+    if (lives <= 0) { fell = "ship"; over(); }
   }
   function hurtBase(n, x) {
+    if (shield > 0) { sfx.clink(); return; }
     base = Math.max(0, base - n); baseHit = .5;
     if (n > 2) { shake = Math.max(shake, .3); sfx.hit(); haptic(35); explode(x, H - 52, 14, ["#ff6b5e", "#d4af37", "#5a3a36"]); pops.push({ text: `Base hit! -${n}%`, x: Math.max(60, Math.min(W - 60, x)), y: H - 78, t: 1, bad: true }); }
     if (base <= 0) { fell = "base"; over(); }
@@ -2341,7 +2379,7 @@ const sfx = (() => {
     b.y += (106 - b.y) * Math.min(1, dt * 1.2);
     b.ph += dt * (angry ? 1.25 : .8) * (b.charge > 0 || b.beam > 0 ? .25 : 1); b.x = W / 2 + Math.sin(b.ph) * (W / 2 - b.w / 2 - 6);
     // its big move: charge a beam at the base. Land BEAM_HITS shots in time to break it, but don't stay under it when it fires.
-    if (b.beam > 0) { b.beam -= dt; if (hurt <= 0 && Math.abs(ship.x - b.x) < ship.w / 2 + 6) { crack("The beam"); if (state !== "play") return; } }
+    if (b.beam > 0) { b.beam -= dt; if (shield <= 0 && hurt <= 0 && Math.abs(ship.x - b.x) < ship.w / 2 + 6) { crack("The beam"); if (state !== "play") return; } }
     else if (b.charge > 0) {
       b.charge -= dt;
       if (b.hits >= BEAM_HITS) { b.charge = 0; b.beamIn = angry ? 9 : 12; addScore(50); sfx.life(); haptic(30); pops.push({ text: "💥 Beam broken! +50", x: W / 2, y: H * .45, t: 1.5 }); }
@@ -2350,18 +2388,21 @@ const sfx = (() => {
     if (b.y > 60 && b.charge <= 0 && b.beam <= 0) {
       b.fire -= dt; b.spawn -= dt;
       if (b.fire <= 0) {
-        b.fire = angry ? 1.9 : 2.4; sfx.zap();
+        b.fire = angry ? 1.5 : 2; sfx.zap();
         const spread = angry ? [-.45, -.15, .15, .45] : [-.3, 0, .3], base = Math.atan2(ship.y - b.y, ship.x - b.x);
         for (const d of spread) shots.push({ x: b.x, y: b.y + b.h * .3, vx: Math.cos(base + d) * 125, vy: Math.sin(base + d) * 125 });
       }
-      if (b.spawn <= 0) { b.spawn = angry ? 2.6 : 3.4; spawnRock(true); }
+      if (b.spawn <= 0) { b.spawn = angry ? 2.1 : 2.8; spawnRock(true); }
     }
     for (const bl of bullets) {
       if (bl.gone || Math.abs(bl.x - b.x) > b.w / 2 - 10 || Math.abs(bl.y - b.y) > b.h * .55) continue;
-      bl.gone = true; b.hp--; b.hits++; b.flash = .05; addScore(5); sfx.bossHit(); explode(bl.x, bl.y, 4, ["#ff8a80", "#fbf3ea"]);
-      if (b.hp === Math.floor(BOSS_HP / 2)) { pops.push({ text: "😡 The Mega Breach is furious!", x: W / 2, y: H * .4, t: 1.8, bad: true }); shake = .4; haptic(40); items.push({ type: "logo", x: b.x, y: b.y + 40, vy: 70, ph: 0 }); }
-      if (b.hp <= 0) { b.dying = 1.8; b.charge = b.beam = 0; shots = []; shake = 1; haptic([60, 40, 60, 40, 120]); sfx.stopMusic(); break; }
+      bl.gone = true; hitBoss(bl.x, bl.y); if (b.dying) break;
     }
+  }
+  function hitBoss(x, y) {
+    const b = boss; b.hp--; b.hits++; b.flash = .05; addScore(5); sfx.bossHit(); explode(x, y, 4, ["#ff8a80", "#fbf3ea"]);
+      if (b.hp === Math.floor(BOSS_HP / 2)) { pops.push({ text: "😡 The Mega Breach is furious!", x: W / 2, y: H * .4, t: 1.8, bad: true }); shake = .4; haptic(40); items.push({ type: "logo", x: b.x, y: b.y + 40, vy: 70, ph: 0 }); }
+      if (b.hp <= 0) { b.dying = 1.8; b.charge = b.beam = 0; shots = []; shake = 1; haptic([60, 40, 60, 40, 120]); sfx.stopMusic(); }
   }
   function step(now) {
     const dt = Math.max(0, Math.min(0.033, (now - last) / 1000 || 0)); last = now; t += dt;
@@ -2370,10 +2411,10 @@ const sfx = (() => {
     if (scene) { scene.a += dt; if (scene.a > scene.beats[scene.i].s + 1.2) nextBeat(); }
     if (state === "play") {
       // auto-fire from the padlock cannon
-      fireIn -= dt; rapid = Math.max(0, rapid - dt);
+      fireIn -= dt; rapid = Math.max(0, rapid - dt); shield = Math.max(0, shield - dt);
       if (fireIn <= 0) {
-        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = .16; }
-        else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = .3; }
+        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = FIRE[wave] * .75; }
+        else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = FIRE[wave]; }
         sfx.pew();
       }
       for (const b of bullets) b.y -= 520 * dt;
@@ -2385,14 +2426,33 @@ const sfx = (() => {
         if (WAVES[wave].boss) spawnBoss(); else { banner = 2.6; sfx.start(); }
       }
       const kind = WAVES[wave].kind;
-      if (rockIn <= 0 && kind !== "boss") { spawnRock(); rockIn = { pw: Math.max(.6, 1.1 - t * .017), site: .78, app: .88, hacker: 1.25 }[kind] + Math.random() * .25; }
+      if (rockIn <= 0 && kind !== "boss") { spawnRock(); rockIn = { pw: Math.max(.6, 1.1 - t * .017), site: .82, app: .86, hacker: 1.1 }[kind] + Math.random() * .25; }
       if (boss) bossStep(dt); if (state !== "play") { finish(); return; }
       if (keyIn <= 0) { items.push({ type: "key", x: 30 + Math.random() * (W - 60), y: -20, vy: 80, ph: 0 }); keyIn = (boss ? 13 : 11) + Math.random() * 4; }
-      if (logoIn <= 0) { items.push({ type: "logo", x: 30 + Math.random() * (W - 60), y: -20, vy: 70, ph: 0 }); logoIn = 20; }
+      if (logoIn <= 0) { items.push({ type: "logo", x: 30 + Math.random() * (W - 60), y: -20, vy: 70, ph: 0 }); logoIn = 25; }
+      if ((shieldIn -= dt) <= 0) { items.push({ type: "shield", x: 30 + Math.random() * (W - 60), y: -20, vy: 78, ph: 0 }); shieldIn = 21 + Math.random() * 4; }
       // move rocks, shots hit rocks
       const popups = [];
+      const strike = (r, n) => { // damage an enemy; destroyed ones may drop a spark of energy
+        r.hp -= n; r.flash = .08;
+        if (r.hp > 0) { sfx.clink(); explode(r.x, r.y, 6, ["#fbf3ea"]); return; }
+        r.gone = true; addScore(10 * r.max); sfx.boom(r.big); haptic(r.big ? 25 : 10);
+        explode(r.x, r.y, r.big ? 26 : 16, ["#ff8a80", "#d4af37", "#5a3a36", "#fbf3ea"]);
+        pops.push({ text: r.quip, x: r.x, y: r.y, t: 1.1 });
+        if (laser <= 0 && Math.random() < (boss ? .6 : .26)) items.push({ type: "spark", x: Math.max(16, Math.min(W - 16, r.x)), y: r.y, vy: 120, ph: 0 });
+        if (r.kind === "site" && Math.random() < .3) popups.push({ x: r.x, y: r.y, dir: -1 }, { x: r.x, y: r.y, dir: 1 });
+      };
+      if (laser > 0) { // burns everything in its column
+        laser -= dt; laserTick -= dt;
+        if (laserTick <= 0) {
+          laserTick = .12;
+          for (const r of rocks) if (!r.gone && r.y < ship.y - 20 && Math.abs(r.x - ship.x) < 20 + r.r * .7) strike(r, 1);
+          if (boss && !boss.dying && Math.abs(boss.x - ship.x) < boss.w / 2) hitBoss(ship.x, boss.y + 20);
+        }
+        shots = shots.filter(p => Math.abs(p.x - ship.x) > 30 || p.y > ship.y);
+      }
       for (const r of rocks) {
-        r.y += r.vy * dt; r.rot += r.vr * dt; r.flash = Math.max(0, r.flash - dt); r.ph += dt;
+        r.bounce = Math.max(0, (r.bounce || 0) - dt); r.y += (r.bounce > 0 ? -190 : r.vy) * dt; r.rot += r.vr * dt; r.flash = Math.max(0, r.flash - dt); r.ph += dt;
         if (r.kind === "hacker") {
           r.x = r.x0 + Math.sin(r.ph * 1.6) * 40; r.fire -= dt;
           if (r.fire <= 0 && r.y > 20 && r.y < H * .6) { r.fire = 2.8 + Math.random(); const a = Math.atan2(ship.y - r.y, ship.x - r.x); shots.push({ x: r.x, y: r.y + 10, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150 }); sfx.zap(); }
@@ -2400,25 +2460,22 @@ const sfx = (() => {
         if (r.x < r.r || r.x > W - r.r) { r.vx = Math.abs(r.vx) * (r.x < r.r ? 1 : -1); }
         for (const b of bullets) {
           if (b.gone || Math.hypot(b.x - r.x, b.y - r.y) > r.r) continue;
-          b.gone = true; r.hp--; r.flash = .08;
-          if (r.hp <= 0) {
-            r.gone = true; addScore(10 * r.max); sfx.boom(r.big); haptic(r.big ? 25 : 10);
-            explode(r.x, r.y, r.big ? 26 : 16, ["#ff8a80", "#d4af37", "#5a3a36", "#fbf3ea"]);
-            pops.push({ text: r.quip, x: Math.max(100, Math.min(W - 100, r.x)), y: r.y, t: 1.1 });
-            if (r.kind === "site" && Math.random() < .4) popups.push({ x: r.x, y: r.y, dir: -1 }, { x: r.x, y: r.y, dir: 1 });
-          } else { sfx.clink(); explode(r.x, r.y, 6, ["#fbf3ea"]); }
-          break;
+          b.gone = true; strike(r, 1); break;
         }
-        // touching the ship cracks one egg; getting past it hurts the base
+        // the shield smashes whatever touches it: 3 damage, and survivors bounce back up
+        if (!r.gone && shield > 0 && (r.y > H - 78 || (Math.abs(r.x - ship.x) < ship.w / 2 + r.r * .6 && Math.abs(r.y - ship.y) < 40 + r.r * .5))) { strike(r, 3); if (!r.gone) { r.y -= 14; r.bounce = .55; } }
+        // touching the ship costs a life; getting past it hurts the base
         if (!r.gone && hurt <= 0 && r.y + r.r * .7 > ship.y - 26 && r.y - r.r < ship.y + 20 && Math.abs(r.x - ship.x) < ship.w / 2 + r.r * .6) {
           r.gone = true; crack(`"${r.label}"`); if (state !== "play") break;
         }
         if (!r.gone && r.y > H - 58) { r.gone = true; hurtBase(r.dmg, r.x); if (state !== "play") break; }
       }
       for (const q of popups) spawnRock(true, q);
+      if (state !== "play") { finish(); return; }
       rocks = rocks.filter(r => !r.gone);
       if (state === "play") for (const p of shots) {
         p.x += p.vx * dt; p.y += p.vy * dt;
+        if (shield > 0 && ((Math.abs(p.x - ship.x) < ship.w / 2 + 12 && Math.abs(p.y - ship.y) < 40) || p.y > H - 72)) { p.gone = true; sfx.clink(); bullets.push({ x: p.x, y: p.y - 8 }); continue; } // the shield sends shots back
         if (hurt <= 0 && Math.abs(p.x - ship.x) < ship.w / 2 - 15 && p.y > ship.y - 30 && p.y < ship.y + 18) { p.gone = true; crack(boss ? "The boss's shot" : "A hacker's shot"); if (state !== "play") break; }
         if (!p.gone && p.y > H - 50 && p.x > 0 && p.x < W) { p.gone = true; hurtBase(1, p.x); if (state !== "play") break; }
         if (p.x < -10 || p.x > W + 10 || p.y < -20) p.gone = true;
@@ -2427,10 +2484,14 @@ const sfx = (() => {
       // energy pickups: fly into them
       for (const it of items) {
         it.y += it.vy * dt; it.ph += dt * 3;
+        if (it.type === "spark" && it.y > ship.y - 170 && Math.abs(it.x - ship.x) < 120) it.x += Math.sign(ship.x - it.x) * Math.min(Math.abs(ship.x - it.x), 170 * dt); // sparks drift to the ship
         if (Math.abs(it.x - ship.x) < ship.w / 2 + 12 && Math.abs(it.y - (ship.y - 8)) < 30) {
           it.gone = true;
-          if (it.type === "key") { rapid = 4; addScore(5); sfx.key(); haptic(15); pops.push({ text: "⚡ Rapid fire! +5", x: W / 2, y: ship.y - 70, t: 1.2 }); }
-          else { const full = eggs >= MAX_EGGS; if (full) base = Math.min(100, base + 15); else eggs++; paintEggs(); addScore(10); sfx.life(); haptic(25); pops.push({ text: full ? "🛡️ Base repaired! +15%" : "🥚 Extra life! NandNest's got you", x: W / 2, y: ship.y - 70, t: 1.5 }); }
+          const say = (text, time = 1.3) => pops.push({ text, x: W / 2, y: ship.y - 70, t: time });
+          if (it.type === "key") { rapid = 5; addScore(5); sfx.key(); haptic(15); say("🔑 Double shooter!"); }
+          else if (it.type === "shield") { shield = SHIELD_TIME; addScore(10); sfx.life(); haptic(25); say("🛡️ Shield up! Ship and base are safe"); }
+          else if (it.type === "spark") { const was = energy; energy = Math.min(100, energy + SPARK); addScore(2); sfx.clink(); if (was < 100 && energy >= 100) { sfx.best(); haptic(30); say("⚡ LASER READY! Tap the blue button", 2); } }
+          else { const more = lives < MAX_LIVES, fix = base < 100; if (more) lives++; base = Math.min(100, base + 15); paintLives(); addScore(10); sfx.life(); haptic(25); say(more && fix ? "❤️ +1 life, base +15%" : more ? "❤️ +1 life!" : fix ? "🔧 Base repaired +15%" : "All full! +10", 1.5); }
           explode(it.x, it.y, 14, ["#f3d27a", "#d4af37", "#fbf3ea"]);
         }
         if (it.y > H + 30) it.gone = true;
@@ -2469,11 +2530,13 @@ const sfx = (() => {
       const r = cv.getBoundingClientRect(); if (e.clientX - r.left > W - 78 && e.clientY - r.top < 44) return endScene();
       return scene.a > .4 ? nextBeat() : undefined;
     }
+    if (state === "play" && energy >= 100) { const r = cv.getBoundingClientRect(), b = LB(), hit = Math.hypot(e.clientX - r.left - b.x, e.clientY - r.top - b.y) < b.r + 8; if (hit || !e.isPrimary || e.pointerType === "mouse") { fireLaser(); return; } }
+    if (!e.isPrimary) return;
     if (state === "ready") return playScene(OPENING, start); // the story plays once each time the game is opened
     if (state !== "play") { if (state === "over" && party > 1.5) return; start(); } moveTo(e.clientX); });
-  cv.addEventListener("pointermove", (e) => { if (state === "play") moveTo(e.clientX); });
-  addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
-  const INTRO = "Your privacy is the base. Guard it! 🔑 gives rapid fire. The NandNest logo gives a life or repairs the base.";
+  cv.addEventListener("pointermove", (e) => { if (state === "play" && e.isPrimary) moveTo(e.clientX); });
+  addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === " ") { e.preventDefault(); fireLaser(); } if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
+  const INTRO = "Guard the base! 🔑 double shooter, 🛡️ shield, ⚡ fills your laser, and the NandNest logo gives a life and repairs the base.";
   let backToNest = true;
   window.playGame = (fromNest = true) => {
     backToNest = fromNest; $("nestDlg").close(); $("gameDlg").showModal();

@@ -459,7 +459,7 @@
   </div>
 </dialog>
 
-<!-- Secret: hold the header logo for 2 seconds -->
+<!-- Secret: hold the header logo for 1.5 seconds -->
 <dialog id="nestDlg">
   <div class="card nestcard center-t">
     <div class="nestpop" aria-hidden="true"><img src="icon.svg" alt=""><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -480,7 +480,7 @@
 <!-- Secret mini game: Nest Defender -->
 <dialog id="gameDlg">
   <div class="card gamecard">
-    <div class="row between"><b>Nest Defender</b><span class="row" style="gap:6px"><span class="glives" id="gLives" aria-label="3 eggs left" title="Lives">🥚🥚🥚</span><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span><button type="button" class="small gmute" id="gMute" aria-label="Sound on">🔊</button></span></div>
+    <div class="row between"><span class="gamehead"><b>Nest Defender</b><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span></span><span class="row" style="gap:10px;flex-wrap:nowrap"><span class="glives" id="gLives" role="img" aria-label="4 lives left" title="Lives"></span><button type="button" class="small gmute" id="gMute" aria-label="Sound on">🔊</button></span></div>
     <canvas id="gCanvas" width="340" height="460"></canvas>
     <p class="funline center-t" id="gMsg"></p>
     <button type="button" id="gameClose" style="width:100%">Back to the nest</button>
