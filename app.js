@@ -2130,7 +2130,7 @@ const sfx = (() => {
       const f = 1 - b.charge / BEAM_TIME, y0 = b.y + b.h * .3;
       cx.fillStyle = `rgba(255,59,48,${.08 + f * .16})`; cx.fillRect(b.x - 22, y0, 44, H - 50 - y0);
       cx.fillStyle = "#ff6b5e"; cx.beginPath(); cx.arc(b.x, y0 + 4, 5 + f * 15 + Math.sin(t * 30) * 2, 0, 7); cx.fill(); cx.fillStyle = "#fff1ec"; cx.beginPath(); cx.arc(b.x, y0 + 4, 3 + f * 7, 0, 7); cx.fill();
-      cx.textAlign = "center"; cx.fillStyle = "#ff8a80"; cx.font = "900 14px system-ui, sans-serif"; cx.fillText(`BREAK THE BEAM! ${Math.max(0, BEAM_HITS - b.hits)} hits to go`, W / 2, H * .42);
+      cx.textAlign = "center"; cx.fillStyle = "#ff8a80"; cx.font = "900 14px system-ui, sans-serif"; cx.fillText(`BREAK THE BEAM! ${Math.max(0, BEAM_HITS - b.hits)} hits to go`, W / 2, H * .56);
     }
     if (b.beam > 0) { const y0 = b.y + b.h * .3, bw = 44 * Math.min(1, b.beam * 3); cx.fillStyle = "rgba(255,59,48,.55)"; cx.fillRect(b.x - bw / 2 - 8, y0, bw + 16, H - 40 - y0); cx.fillStyle = "#fff1ec"; cx.fillRect(b.x - bw / 4, y0, bw / 2, H - 40 - y0); }
     if (!b.dying && !b.still) {
@@ -2292,7 +2292,7 @@ const sfx = (() => {
     for (const p of bits) { cx.globalAlpha = Math.max(0, p.t * 1.6); cx.fillStyle = p.c; cx.fillRect(p.x, p.y, p.r, p.r); }
     cx.globalAlpha = 1;
     drawShip();
-    for (const q of pops) { cx.globalAlpha = Math.max(0, Math.min(1, q.t)); cx.font = "800 14px system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = q.bad ? "#ff6b5e" : "#f3d27a"; cx.fillText(q.text, q.x, q.y); }
+    for (const q of pops) { cx.globalAlpha = Math.max(0, Math.min(1, q.t)); cx.font = "800 14px system-ui, sans-serif"; cx.textAlign = "center"; cx.fillStyle = q.bad ? "#ff6b5e" : "#f3d27a"; const half = cx.measureText(q.text).width / 2 + 8; cx.fillText(q.text, Math.max(half, Math.min(W - half, q.x)), q.y); }
     cx.globalAlpha = 1;
     for (const c of confetti) { cx.save(); cx.globalAlpha = Math.min(1, c.t); cx.translate(c.x, c.y); cx.rotate(c.a); cx.fillStyle = c.c; cx.fillRect(-c.r, -c.r / 2, c.r * 2, c.r); cx.restore(); }
     if (party > 0 && state === "over") {
