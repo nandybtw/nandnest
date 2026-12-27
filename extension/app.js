@@ -559,7 +559,7 @@ function openEditor(id) {
   editingId = id || null;
   const x = id ? session.data.entries.find(e => e.id === id) : { site: "", url: "", user: "", pw: "", notes: "", folder: filter !== "all" && filter !== "fav" ? filter : "", fav: filter === "fav" };
   $("entryTitle").textContent = id ? "Edit login" : "Add login";
-  $("fSite").value = x.site; $("fUrl").value = x.url || ""; $("fUser").value = x.user; $("fPw").value = x.pw; $("fNotes").value = x.notes;
+  $("fSite").value = x.site; $("fUrl").value = x.url || ""; $("fUser").value = x.user; $("fPw").value = x.pw; $("fNotes").value = x.notes || "";
   $("fFolder").value = x.folder || ""; $("fTotp").value = x.totp || ""; $("fFav").checked = !!x.fav; $("entryErr").textContent = "";
   $("folderList").innerHTML = ""; for (const f of [...new Set([...folders(), ...SUGGESTED_FOLDERS])]) { const o = document.createElement("option"); o.value = f; $("folderList").appendChild(o); }
   $("fPw").type = "password"; $("fPwShow").textContent = "Show";
