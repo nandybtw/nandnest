@@ -56,10 +56,11 @@ object VaultSession {
         return runCatching { decrypt(r, blob).optJSONArray("entries") ?: JSONArray() }.getOrNull()
     }
 
-    // Must match core.js: AES-256-GCM, AAD = JSON.stringify([app, v, kdf, iter, salt]).
+    // Must match blobAad in core.js: AES-256-GCM, AAD = JSON.stringify([app, v, kdf, iter, salt]), plus the
+    // second key's id for version 2 (second lock on). The key we hold already has the second key mixed in.
     private fun decrypt(key: ByteArray, blob: JSONObject): JSONObject {
         val dec = Base64.getDecoder()
-        val aad = "[\"${blob.getString("app")}\",${blob.getInt("v")},\"${blob.getString("kdf")}\",${blob.getInt("iter")},\"${blob.getString("salt")}\"]"
+        val aad = "[\"${blob.getString("app")}\",${blob.getInt("v")},\"${blob.getString("kdf")}\",${blob.getInt("iter")},\"${blob.getString("salt")}\"${if (blob.getInt("v") == 2) ",\"${blob.getString("sk")}\"" else ""}]"
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, dec.decode(blob.getString("iv"))))
         c.updateAAD(aad.toByteArray(Charsets.UTF_8))

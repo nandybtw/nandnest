@@ -41,16 +41,27 @@ let lockTimer = null, clipTimer = null, editingId = null, genTarget = null;
 const $ = (id) => document.getElementById(id);
 function loadBlob() { return store.get(); }
 async function saveLocal() {
+  await pickUpChanges();
   const blob = await encryptVault(session.key, session.salt, session.iter, session.data);
-  await store.set(blob);
+  await store.set(blob); session.seen = blob.iv;
   return blob;
 }
+// Another NandNest window on this device (a second tab, the autofill or passkey screen) may have saved something
+// since this one last did. Take it in, so an older window never overwrites a login or passkey. Returns true if it did.
+async function pickUpChanges() {
+  const me = session, now = await store.init();
+  if (!me?.seen || !now || now.iv === me.seen || !sameKdf(now, me)) return false;
+  let other; try { other = await decryptWithKey(me.key, now); } catch { return false; }
+  me.data = mergeData(me.data, other).merged; me.seen = now.iv;
+  return true;
+}
+async function refreshFromDevice() { if (session && await pickUpChanges()) render(); }
 async function persist() { await saveLocal(); scheduleSync(); }
 function show(view) {
-  for (const v of ["setupView", "unlockView", "vaultView"]) $(v).classList.toggle("hidden", v !== view);
+  for (const v of ["setupView", "unlockView", "pkView", "vaultView"]) $(v).classList.toggle("hidden", v !== view);
   const sv = $(view); sv.classList.remove("enter"); void sv.offsetWidth; sv.classList.add("enter");
   if (view === "unlockView" && $("unlockLine")) try { $("unlockLine").textContent = pick(UNLOCK_LINES, $("unlockLine").textContent); } catch {}
-  const focus = { setupView: "setupPw", unlockView: "unlockPw", vaultView: null }[view];
+  const focus = { setupView: "setupPw", unlockView: "unlockPw", pkView: null, vaultView: null }[view];
   if (focus) setTimeout(() => $(focus).focus(), 50);
 }
 function haptic(ms = 12) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} }
@@ -74,7 +85,7 @@ function confirmBox(title, text, yesLabel = "Yes", noLabel = "Cancel") {
 function lock() {
   session = null; editingId = null;
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
-  $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = "";
+  $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = ""; $("skJoinBtn").classList.add("hidden");
   clearTimeout(lockTimer); clearTimeout(otpTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
   setSyncBadge("off");
   if (IS_EXT) chrome.storage.session.remove("khSession");
@@ -146,16 +157,21 @@ $("unlockForm").addEventListener("submit", async (e) => {
     $("unlockPw").value = ""; $("unlockErr").textContent = "";
     openVault();
     vaultPwProblem(typed).then(p => { weakVaultPw = !!p; if (p && session === me) render(); });
-  } catch {
-    session = null; $("unlockErr").textContent = "That vault password didn't work."; $("unlockPw").select();
+  } catch (err) {
+    const noKey = err.message === "secondkey";
+    session = null; $("unlockErr").textContent = noKey ? "This vault has the second lock on, and this device doesn't have its key. Link it from a device that works, or use your recovery key." : "That vault password didn't work.";
+    $("skJoinBtn").classList.toggle("hidden", !noKey); if (!noKey) $("unlockPw").select();
   } finally { $("unlockBtn").disabled = false; }
 });
 async function openVault() {
+  session.seen = store.get()?.iv; // the saved copy this window was opened from
+  if (session.data.sk) await skStore.put(session.data.sk); // e.g. after opening with the recovery key
   if (pendingJoin) { // came here through "Get my vault from sync"
     session.data.sync = pendingJoin; pendingJoin = null; await saveLocal();
   }
   if (IS_EXT) await extOpened();
   if (IS_ANDROID) await androidOpened();
+  if (pkAsk) return pkShow(); // a website or app is waiting for a passkey: only that question, not the whole vault
   if (expireBin(session.data)) persist();
   show("vaultView"); render(); bumpLock(); haptic(20); scheduleNestBubble(); window.startGameFlip?.();
   if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
@@ -238,7 +254,7 @@ $("rkCancel").onclick = () => $("rkDlg").close();
 $("rkForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("rkErr").textContent = "Checking…";
   const pw = $("rkPw").value, blob = loadBlob();
-  let raw; try { raw = await deriveRaw(pw, b64.from(blob.salt), blob.iter); await decryptWithKey(await keyFromRaw(raw), blob); }
+  let raw; try { raw = await rawFor(pw, blob); await decryptWithKey(await keyFromRaw(raw), blob); }
   catch { return $("rkErr").textContent = "That vault password didn't work."; }
   const km = { ...(session.data.keyMeta || {}) };
   delete km.hint;
@@ -270,7 +286,7 @@ $("recoverForm").addEventListener("submit", async (e) => {
     try { old = await unwrapRecovery($("recCode").value, blob.rk); data = await decryptWithKey(await keyFromRaw(old), blob); }
     catch { return $("recErr").textContent = "That recovery key didn't work. Check it and try again."; }
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    const raw = await deriveRaw(n, salt, KDF_ITERATIONS);
+    const raw = await vaultRaw(n, salt, KDF_ITERATIONS, data.sk?.secret);
     if (!data.keyMeta?.secret) data.keyMeta = { ...(data.keyMeta || {}), secret: normRecovery($("recCode").value) };
     delete data.keyMeta.hint;
     await rewrapRecovery(data, raw);
@@ -306,7 +322,7 @@ function menuShow(panel) {
   if (panel === "binPanel") renderBin();
   if (panel === "syncPanel") renderDevices();
 }
-function openMenu(panel) { rkRefresh(); paintThemeSeg(); paintBinRow(); menuShow(panel || null); if (!$("menuDlg").open) $("menuDlg").showModal(); }
+function openMenu(panel) { rkRefresh(); skRefresh(); paintThemeSeg(); paintBinRow(); menuShow(panel || null); if (!$("menuDlg").open) $("menuDlg").showModal(); }
 $("menuBack").onclick = () => menuShow(null);
 // ---------- light / dark ----------
 function paintThemeBtn() { const dark = document.documentElement.dataset.theme === "dark"; iconButton($("themeBtn"), dark ? "theme" : "moon", dark ? "Switch to light mode" : "Switch to dark mode"); }
@@ -450,6 +466,7 @@ function render() {
     const av = document.createElement("div"); av.className = "avatar"; av.textContent = (x.site.trim()[0] || "?").toUpperCase(); av.style.background = avatarColor(x.site);
     const info = document.createElement("div"); info.style.flex = "1"; info.style.minWidth = "0";
     const site = document.createElement("div"); site.className = "site"; site.textContent = x.site;
+    if (x.passkeys?.length) { const t = document.createElement("span"); t.className = "tag pk"; t.textContent = "Passkey"; site.appendChild(t); }
     if (x.folder) { const t = document.createElement("span"); t.className = "tag"; t.textContent = x.folder; site.appendChild(t); }
     const user = document.createElement("div"); user.className = "user"; user.textContent = x.user || "(no username)";
     info.append(site, user);
@@ -546,9 +563,27 @@ function openEditor(id) {
   $("fFolder").value = x.folder || ""; $("fTotp").value = x.totp || ""; $("fFav").checked = !!x.fav; $("entryErr").textContent = "";
   $("folderList").innerHTML = ""; for (const f of [...new Set([...folders(), ...SUGGESTED_FOLDERS])]) { const o = document.createElement("option"); o.value = f; $("folderList").appendChild(o); }
   $("fPw").type = "password"; $("fPwShow").textContent = "Show";
-  $("entryDelete").classList.toggle("hidden", !id);
+  $("entryDelete").classList.toggle("hidden", !id); paintPasskeys();
   paintStrength($("fStrength"), x.pw);
   $("entryDlg").showModal(); $("fSite").focus();
+}
+function paintPasskeys() {
+  const x = session.data.entries.find(e => e.id === editingId), list = x?.passkeys || [];
+  $("pkBox").classList.toggle("hidden", !list.length);
+  $("pkRows").replaceChildren(...list.map(k => {
+    const row = document.createElement("div"); row.className = "binrow";
+    const t = document.createElement("div"); t.className = "bintxt";
+    const b = document.createElement("b"); b.textContent = k.name || k.display || x.site;
+    const sm = document.createElement("small"); sm.textContent = k.rpId + " · added " + new Date(k.created).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+    t.append(b, sm);
+    const rb = document.createElement("button"); rb.type = "button"; rb.className = "small"; rb.textContent = "Remove";
+    rb.onclick = async () => {
+      if (!(await confirmBox("Remove this passkey?", `You won't be able to sign in to ${k.rpId} with it any more, and nobody can bring it back. Make sure you have another way in first, like a password.`, "Remove"))) return;
+      const now = new Date().toISOString(); (x.pkGone ||= {})[k.id] = now; x.passkeys = x.passkeys.filter(y => y.id !== k.id); x.updated = now;
+      await persist(); render(); paintPasskeys(); toast("Passkey removed\nRemove it in the site's settings too");
+    };
+    row.append(t, rb); return row;
+  }));
 }
 $("addBtn").onclick = () => openEditor(null);
 $("entryCancel").onclick = () => $("entryDlg").close();
@@ -586,6 +621,7 @@ function askDelete(id) {
   if ($("delDlg").open) return;
   delId = id; haptic(25);
   $("delTitle").textContent = `Send ${x.site || "this login"} to the Void?`;
+  $("delPk").classList.toggle("hidden", !x.passkeys?.length);
   $("delDlg").showModal();
 }
 $("delYes").onclick = async () => {
@@ -686,22 +722,73 @@ $("pwForm").addEventListener("submit", async (e) => {
   if (n !== $("pwNew2").value) return $("pwErr").textContent = "The new passwords don't match.";
   $("pwErr").textContent = "Checking…";
   let old; const oldBlob = loadBlob();
-  try { old = await deriveRaw($("pwOld").value, b64.from(oldBlob.salt), oldBlob.iter); await decryptWithKey(await keyFromRaw(old), oldBlob); } catch { return $("pwErr").textContent = "Current vault password is wrong."; }
-  await syncNow(); // pick up changes from other devices before switching keys
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const raw = await deriveRaw(n, salt, KDF_ITERATIONS);
-  await rewrapRecovery(session.data, raw);
-  startRekey(session.data, old, session.salt, session.iter); old.fill(0);
-  session.key = await keyFromRaw(raw); session.salt = salt; session.iter = KDF_ITERATIONS; raw.fill(0);
-  if (IS_EXT) extPublish();
-  if (IS_ANDROID) androidPublish();
-  await saveLocal(); weakVaultPw = false;
-  await syncNow(); $("pwDlg").close(); render();
+  try { old = await rawFor($("pwOld").value, oldBlob); await decryptWithKey(await keyFromRaw(old), oldBlob); } catch { return $("pwErr").textContent = "Current vault password is wrong."; }
+  await switchKey(n, old, session.data.sk); weakVaultPw = false;
+  $("pwDlg").close(); render();
   toast(session?.data.rekey ? "Vault password changed here\nYour other devices get it when sync works again" : "Vault password changed. Download a fresh backup.");
 });
+// Lock the vault with a new key: a new vault password, or the second lock turned on or off.
+async function switchKey(pw, oldRaw, sk) {
+  await syncNow(); // pick up changes from other devices before switching keys
+  const me = session, salt = crypto.getRandomValues(new Uint8Array(16));
+  const raw = await vaultRaw(pw, salt, KDF_ITERATIONS, sk?.secret), key = await keyFromRaw(raw);
+  const fresh = { keyMeta: me.data.keyMeta }; await rewrapRecovery(fresh, raw);
+  while (syncing) await syncing; // nothing may save halfway through the switch, so no waiting from here to saveLocal
+  if (session !== me) throw new Error("locked");
+  const data = { ...me.data }; if (fresh.keyMeta) data.keyMeta = fresh.keyMeta;
+  if (sk) data.sk = sk; else delete data.sk;
+  startRekey(data, oldRaw, me.salt, me.iter); oldRaw.fill(0); raw.fill(0);
+  Object.assign(me, { key, salt, iter: KDF_ITERATIONS, data });
+  await saveLocal();
+  if (IS_EXT) await extPublish();
+  if (IS_ANDROID) androidPublish();
+  await syncNow();
+}
+
+// ---------- second lock ----------
+function skRefresh() {
+  const on = !!session?.data.sk;
+  $("skState").textContent = on ? "On" : "Off"; $("skState").dataset.state = on ? "on" : "off";
+  $("skInfo").textContent = on ? "Your synced copy and new backups need your vault password and the secret key on your devices. To add a device, link it from one you already use."
+    : "Protects your synced copy and backups even if someone learns your vault password. You unlock the same way as now.";
+  $("skBtn").textContent = on ? "Turn off second lock" : "Turn on second lock"; $("skBtn").className = on ? "" : "primary";
+  $("skBackupNote").classList.toggle("hidden", !on);
+}
+$("skBtn").onclick = () => {
+  const on = !!session.data.sk, rk = !!session.data.keyMeta?.rk;
+  if ($("menuDlg").open) $("menuDlg").close();
+  if (!on && !rk) { openRk("key"); $("rkText").textContent = "The second lock needs a recovery key first, so you can always get back in. Type your vault password to get one, then turn on the second lock."; return; }
+  $("skForm").reset(); $("skErr").textContent = "";
+  $("skTitle").textContent = on ? "Turn off the second lock?" : "Turn on the second lock";
+  $("skOnText").classList.toggle("hidden", on); $("skOffText").classList.toggle("hidden", !on); $("skOkRow").classList.toggle("hidden", on);
+  $("skGo").textContent = on ? "Turn off" : "Turn on";
+  $("skDlg").showModal();
+};
+$("skCancel").onclick = () => $("skDlg").close();
+$("skForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const on = !!session.data.sk, pw = $("skPw").value, blob = loadBlob(), finger = bioUsable();
+  if (!on && !$("skOk").checked) return $("skErr").textContent = "First make sure your recovery key is saved, then tick the box.";
+  $("skErr").textContent = "Checking…"; $("skGo").disabled = true;
+  try {
+    let old; try { old = await rawFor(pw, blob); await decryptWithKey(await keyFromRaw(old), blob); } catch { return $("skErr").textContent = "That vault password didn't work."; }
+    let sk = null;
+    if (!on) {
+      sk = await newSecondKey();
+      try { await skStore.put(sk); } catch {}
+      if (await skStore.get(sk.id) !== sk.secret) return $("skErr").textContent = "This device couldn't keep the secret key, so nothing was changed.";
+    }
+    $("skErr").textContent = on ? "Turning off…" : "Turning on…";
+    await switchKey(pw, old, sk);
+    $("skDlg").close(); render(); haptic(20);
+    toast((on ? "Second lock is off" : "Second lock is on") + (session?.data.rekey ? "\nYour other devices get it when sync works again" : finger ? "\nSet up fingerprint unlock again" : !on && liveDevices().length > 1 ? "\nNow link your other devices again" : ""));
+  } catch { $("skErr").textContent = "Something went wrong. Please try again."; }
+  finally { $("skGo").disabled = false; $("skPw").value = ""; }
+});
+
 $("wipeBtn").onclick = async () => {
   if (!(await confirmBox("Erase the vault?", "This deletes every saved login from this device. Without a backup file or sync they are gone for good. The synced copy is not touched: to delete that too, go to Sync between devices first.", "Erase"))) return;
-  await store.remove(); lock(); toast("Vault erased");
+  await store.remove(); await skStore.clear(); lock(); toast("Vault erased");
 };
 
 // ---------- fingerprint / face unlock (WebAuthn PRF) ----------
@@ -772,8 +859,7 @@ $("bioForm").addEventListener("submit", async (e) => {
     const credId = new Uint8Array(cred.rawId);
     const out = ext.results?.first || await prfEval(credId, prfSalt);
     const wrap = await prfKey(out);
-    const base = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
-    const raw = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: b64.from(blob.salt), iterations: blob.iter }, base, 256);
+    const raw = await rawFor(pw, blob);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrap, raw);
     localStorage.setItem(BIO_KEY, JSON.stringify({ v: 1, credId: b64.to(credId), prfSalt: b64.to(prfSalt), iv: b64.to(iv), ct: b64.to(ct), vaultSalt: blob.salt, iter: blob.iter }));
@@ -993,7 +1079,7 @@ async function syncNow() {
       if (r.status !== "rekey") { wipeOldHomes(me, saveLocal).catch(() => {}); checkNewDevices(); }
       if (r.status === "rekey") {
         setSyncBadge("error", "Your synced vault uses a different vault password.");
-        if (!rekeyAsked) { rekeyAsked = true; pendingRemote = r.remote; $("rekeyForm").reset(); $("rekeyErr").textContent = ""; if ($("menuDlg").open) $("menuDlg").close(); $("rekeyDlg").showModal(); }
+        if (!rekeyAsked) { rekeyAsked = true; pendingRemote = r.remote; await askRekey(me, r.remote); if (session !== me) return; if ($("menuDlg").open) $("menuDlg").close(); $("rekeyDlg").showModal(); }
         return;
       }
       if (r.status === "ok-changed") render();
@@ -1014,20 +1100,34 @@ async function syncNow() {
   return syncing;
 }
 let pendingRemote = null;
+async function askRekey(me, remote) {
+  const lockNow = !!remote.sk, lockWas = !!me.data.sk, missing = lockNow && !(await skStore.get(remote.sk));
+  $("rekeyForm").reset(); $("rekeyErr").textContent = "";
+  $("rekeyTitle").textContent = lockNow && !lockWas ? "Second lock turned on" : lockWas && !lockNow ? "Second lock turned off" : "Vault password changed";
+  $("rekeyText").textContent = missing ? "You turned on the second lock on another device, so this one needs its secret key. On that device, open Menu, then Sync between devices, then Link a new device. Then scan or type its code here."
+    : lockWas && !lockNow ? "The second lock was turned off on another device. Type your vault password to keep syncing."
+    : "Your synced vault was changed to a new vault password on another device. Type the new vault password to keep syncing. This device will use it from now on.";
+  $("rekeyPwBox").classList.toggle("hidden", missing); $("rekeyPw").required = !missing; $("rekeyLink").classList.toggle("hidden", !missing); $("rekeyGo").classList.toggle("hidden", missing);
+}
+let relinking = false; // joining again from an open vault: combine, don't replace
+$("rekeyLink").onclick = () => { relinking = true; $("rekeyDlg").close(); $("joinDlg").showModal(); startScan(); };
 $("rekeyCancel").onclick = () => $("rekeyDlg").close();
 $("rekeyForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("rekeyErr").textContent = "Checking…";
   let r; try { r = await decryptVault($("rekeyPw").value, pendingRemote); } catch { return $("rekeyErr").textContent = "That password didn't open the synced vault."; }
-  const me = session;
-  me.key = r.key; me.salt = r.salt; me.iter = r.iter;
-  if (IS_EXT) extPublish();
-  if (IS_ANDROID) androidPublish();
-  me.data = adoptRekey(me.data, r.data); delete me.data.rekey; await saveLocal(); render();
-  $("rekeyDlg").close(); rekeyAsked = false; toast("Using the new vault password");
-  syncNow();
+  try { await adoptKey(r); } catch { return $("rekeyErr").textContent = "The synced copy is older than the one on this device, so NandNest didn't use it."; }
+  $("rekeyDlg").close(); toast("Up to date again");
 });
+async function adoptKey(r) { // switch this open vault to the key another device made
+  const me = session, data = adoptRekey(me.data, r.data); delete data.rekey;
+  Object.assign(me, { key: r.key, salt: r.salt, iter: r.iter, data });
+  if (IS_EXT) await extPublish();
+  if (IS_ANDROID) androidPublish();
+  await saveLocal(); render(); rekeyAsked = false;
+  syncNow();
+}
 $("syncBadge").onclick = () => openMenu("syncPanel");
-$("syncNowBtn").onclick = async () => { await syncNow(); if ($("syncBadge").dataset.state === "ok") toast("Synced"); };
+$("syncNowBtn").onclick = async () => { rekeyAsked = false; await syncNow(); if ($("syncBadge").dataset.state === "ok") toast("Synced"); };
 
 // Turn on sync: one tap. Makes a private spot on the NandNest sync server and uploads the encrypted vault.
 $("syncSetupBtn").onclick = async () => {
@@ -1149,6 +1249,7 @@ function drawQr(text) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
   $("qrBox").innerHTML = `<svg viewBox="0 0 ${px} ${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${px}" height="${px}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
 }
+const showCode = (c) => c.length > 6 ? c.match(/.{1,4}/g).join("-") : c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3) : c;
 async function makeLink() {
   clearInterval(linkTimer);
   $("qrBox").classList.remove("expired"); $("linkAgain").classList.add("hidden");
@@ -1156,8 +1257,10 @@ async function makeLink() {
   try {
     const payload = await makeLinkPayload(session);
     drawQr(payload);
-    let code = null; try { code = (await nest.pairCreate(payload))?.code; } catch {}
-    $("pairCode").textContent = code ? code.slice(0, 3) + "-" + code.slice(3) : "Scan only (offline)";
+    const sealed = session.data.sk ? await lockForCode(payload) : null;
+    let code = null; try { code = (await nest.pairCreate(sealed ? sealed.sealed : payload))?.code; } catch {}
+    if (code && sealed) code += sealed.extra;
+    $("pairCode").textContent = code ? showCode(code) : "Scan only (offline)"; $("pairCode").classList.toggle("long", !!sealed);
     const end = Date.now() + LINK_TTL;
     const tick = () => {
       const left = Math.max(0, Math.round((end - Date.now()) / 1000));
@@ -1216,18 +1319,22 @@ function gotLinkPayload(p) {
   gotLink = p; $("joinDlg").close();
   $("linkPwForm").reset(); $("linkPwErr").textContent = ""; $("linkPwDlg").showModal();
 }
-$("joinBtn").onclick = () => { $("joinDlg").showModal(); startScan(); };
+$("joinBtn").onclick = $("skJoinBtn").onclick = () => { relinking = false; $("joinDlg").showModal(); startScan(); };
 $("joinCancel").onclick = () => $("joinDlg").close();
 $("joinDlg").addEventListener("close", stopScan);
 $("typeCodeBtn").onclick = () => showCodeEntry();
-$("codeIn").addEventListener("input", () => { const c = $("codeIn").value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6); $("codeIn").value = c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3) : c; });
+$("codeIn").addEventListener("input", () => { const c = $("codeIn").value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 6 + CODE_EXTRA); $("codeIn").value = showCode(c); });
 $("codeForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const code = $("codeIn").value.replace(/[^0-9A-Z]/gi, "").toUpperCase();
-  if (code.length !== 6) return $("joinErr").textContent = "The code has 6 letters and numbers, like 7Q2-K9X.";
+  if (code.length !== 6 && code.length !== 6 + CODE_EXTRA) return $("joinErr").textContent = "The code has 6 letters and numbers, like 7Q2-K9X. With the second lock on it has 16.";
   $("joinErr").textContent = "Checking…"; $("codeGo").disabled = true;
   try {
-    const payload = await nest.pairTake(code);
+    let payload = await nest.pairTake(code.slice(0, 6));
+    if (payload && payload.startsWith("NN3c.")) {
+      if (code.length === 6) return $("joinErr").textContent = "That's only the first part. This vault has the second lock on: make a new code and type all 16 letters and numbers.";
+      payload = await openWithCode(code.slice(6), payload);
+    }
     const p = payload && parseLinkPayload(payload);
     if (!p) return $("joinErr").textContent = "That code didn't work. It may have expired: make a new one on your other device.";
     gotLinkPayload(p);
@@ -1248,7 +1355,13 @@ $("linkPwForm").addEventListener("submit", async (e) => {
     try { remote = (await syncAdapter(sync).read())?.blob; }
     catch (err) { return $("linkPwErr").textContent = err.message === "offline" ? "Couldn't connect. Check your internet connection." : "Couldn't get your vault (" + err.message + ")."; }
     if (!remote || remote.app !== "myvault") return $("linkPwErr").textContent = "No synced vault found yet. On your other device, tap Sync now, then try again.";
+    if (gotLink.sk) await skStore.put(await secondKeyFrom(b64.from(gotLink.sk)));
     let s; try { s = await decryptVault(pw, remote); } catch { return $("linkPwErr").textContent = "That vault password didn't open the synced vault. If you changed it recently, use the new one."; }
+    if (relinking && session) {
+      if (!s.data.devices?.[deviceId()]) return $("linkPwErr").textContent = "That code is for a different vault. Use one from a device that shares this vault.";
+      try { await adoptKey(s); } catch { return $("linkPwErr").textContent = "The synced copy is older than the one on this device, so NandNest didn't use it."; }
+      relinking = false; gotLink = null; $("linkPw").value = ""; $("linkPwDlg").close(); toast("Linked again\nBoth devices stay in sync"); haptic(30); return;
+    }
     if (store.get() && !(await confirmBox("Replace this device's vault?", "This device already has a vault. It will be replaced by your synced vault.", "Replace"))) return;
     await store.set(remote);
     session = s; if (!Array.isArray(session.data.entries)) session.data.entries = [];
@@ -1282,13 +1395,75 @@ $("ghJoinForm").addEventListener("submit", async (e) => {
 });
 // Opened from a phone camera app: https://…/nandnest/#link=NN1.…
 { const p = parseLinkPayload(location.hash); if (p && location.hash.includes("link=")) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => gotLinkPayload(p), 600); } }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && session) syncNow(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && session) refreshFromDevice().then(() => syncNow()); });
 window.addEventListener("online", () => { if (session) syncNow(); });
 
 // ---------- install / offline ----------
 if (!IS_ANDROID && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+// ---------- passkey questions ----------
+// The extension opens this page in its own small window, and Android opens it on top of the app, with one waiting request.
+// Websites can't reach either, so what's shown here is really NandNest and really the site that is asking.
+let pkAsk = null, pkBusy = false;
+const pkWho = () => pkAsk.appName ? `${pkAsk.appName} (${pkAsk.rpId})` : (pkAsk.host || pkAsk.rpId).replace(/^www\./, "");
+function pkArm(btn) { btn.disabled = true; setTimeout(() => { btn.disabled = pkBusy; }, 700); } // so a click meant for the page behind doesn't count
+function pkPaintLocked() {
+  $("pkBanner").textContent = pkAsk.kind === "create" ? `${pkWho()} wants to save a passkey. Unlock NandNest to continue.` : `Unlock NandNest to sign in to ${pkWho()} with your passkey.`;
+  $("pkBanner").classList.remove("hidden"); $("unlockLine").classList.add("hidden");
+  for (const b of [$("pkOther"), $("pkOtherLocked")]) { b.textContent = IS_ANDROID ? "Cancel" : "Use another way"; b.onclick = () => pkAnswer({ native: true }); }
+  $("pkOtherLocked").classList.remove("hidden");
+}
+function pkShow() {
+  const make = pkAsk.kind === "create", found = make ? [] : pkMatches(session.data, pkAsk).filter(m => !pkAsk.only || m.k.id === pkAsk.only).sort((a, b) => recent(b.x) - recent(a.x));
+  $("pkErr").textContent = ""; $("pkList").replaceChildren(); $("pkGo").classList.remove("hidden");
+  const row = (name, sub, onclick) => {
+    const el = document.createElement(onclick ? "button" : "div"); el.className = "binrow"; if (onclick) { el.type = "button"; el.onclick = onclick; pkArm(el); }
+    const t = document.createElement("div"); t.className = "bintxt"; const b = document.createElement("b"); b.textContent = name; const sm = document.createElement("small"); sm.textContent = sub; t.append(b, sm);
+    el.append(letterIcon({ site: siteNameFor(pkAsk.rpId) }), t); $("pkList").append(el);
+  };
+  if (make && pkExists(session.data, pkAsk)) {
+    $("pkTitle").textContent = "Already saved"; $("pkText").textContent = `NandNest already has a passkey for your ${pkWho()} account, so you're all set.`;
+    $("pkGo").textContent = "OK"; $("pkGo").onclick = () => pkAnswer({ error: "InvalidStateError" });
+  } else if (make) {
+    $("pkTitle").textContent = "Save a passkey?"; $("pkText").textContent = `Next time you can sign in to ${pkWho()} without a password. The passkey stays locked in your vault${syncIsOn(session.data) ? " and syncs to your other devices" : ""}.`;
+    row(pkAsk.name || pkAsk.display || "Your account", pkAsk.rpId);
+    $("pkGo").textContent = "Save passkey"; $("pkGo").onclick = () => pkDo(async () => {
+      const r = await pkCreate(session.data, pkAsk); await saveLocal(); return r.response; // saved first, so the site never knows a passkey you don't have
+    });
+  } else if (!found.length) {
+    $("pkTitle").textContent = "No passkey here"; $("pkText").textContent = `NandNest has no passkey for ${pkWho()}.`; $("pkGo").classList.add("hidden");
+  } else {
+    $("pkTitle").textContent = "Sign in with your passkey"; $("pkText").textContent = found.length > 1 ? `Choose an account for ${pkWho()}.` : `You're signing in to ${pkWho()}.`;
+    const go = (m) => pkDo(async () => { const res = await pkSign(session.data, m.k, pkAsk); m.x.used = new Date().toISOString(); saveLocal(); return res; });
+    for (const m of found) row(m.k.name || m.k.display || m.x.user || "Your account", pkAsk.rpId, found.length > 1 ? () => go(m) : null);
+    $("pkGo").classList.toggle("hidden", found.length > 1); $("pkGo").textContent = "Sign in"; $("pkGo").onclick = () => go(found[0]);
+  }
+  if (IS_ANDROID && found.length === 1 && pkAsk.only) return $("pkGo").onclick(); // you just picked this account in Android's own list
+  show("pkView"); pkArm($("pkGo")); bumpLock(); haptic(15);
+}
+async function pkDo(fn) {
+  if (pkBusy) return; pkBusy = true; $("pkGo").disabled = true;
+  try { await pkAnswer({ response: await fn() }); } catch { $("pkErr").textContent = "Something went wrong. Please try again."; }
+  finally { pkBusy = false; $("pkGo").disabled = false; }
+}
+async function pkAnswer(result) {
+  if (IS_ANDROID) {
+    if (result.response && pkAsk.kind === "create") { await pkNote(); await Promise.race([syncNow(), new Promise(r => setTimeout(r, 4000))]); } // to your other devices, before this screen closes
+    return NandNestAndroid.passkeyAnswer(JSON.stringify(result));
+  }
+  await chrome.storage.session.remove("khPasskey"); // answered: closing the window no longer means "cancelled"
+  if (result.response) { await pkNote(); chrome.runtime.sendMessage({ type: "syncSoon" }).catch(() => {}); }
+  try { await chrome.tabs.sendMessage(pkAsk.tab, { type: "pkResult", id: pkAsk.id, result }, { documentId: pkAsk.doc }); } catch {}
+  window.close();
+}
+// Remember (as a plain yes) that there are passkeys, so a locked NandNest knows whether a sign-in could be for it.
+async function pkNote() {
+  const has = session.data.entries.some(x => x.passkeys?.length);
+  if (IS_ANDROID) return NandNestAndroid.hasPasskeys(has);
+  if (has) await chrome.storage.local.set({ khHasPasskeys: true }); else await chrome.storage.local.remove("khHasPasskeys");
 }
 
 // ---------- Chrome extension bridge ----------
@@ -1301,7 +1476,7 @@ async function extPublish() {
   chrome.runtime.sendMessage({ type: "activity" }).catch(() => {});
 }
 async function extOpened() {
-  await extPublish();
+  await extPublish(); await pkNote();
   const p = (await chrome.storage.session.get("khPending")).khPending || [];
   if (p.length) {
     const done = p.map(item => applySave(session.data, item)).filter(r => r !== "same").length;
@@ -1321,6 +1496,12 @@ async function extFill(x) {
   } catch { toast("Couldn't fill this page. Reload it and try again."); }
 }
 async function extStart() {
+  const pkId = new URLSearchParams(location.search).get("passkey");
+  if (pkId) {
+    const q = (await chrome.storage.session.get("khPasskey")).khPasskey;
+    if (!q || q.id !== pkId) return window.close(); // no longer waiting
+    pkAsk = q; document.body.classList.add("pkwin"); pkPaintLocked();
+  }
   document.body.classList.toggle("popup", IN_POPUP);
   document.querySelector('[data-panel="bioSection"]').classList.add("hidden"); // passkeys for extensions: not yet
   if (IN_POPUP) {
@@ -1331,7 +1512,7 @@ async function extStart() {
   chrome.storage.onChanged.addListener(async (changes, area) => {
     if (area !== "local" || !changes[STORE_KEY]) return;
     store.cache = changes[STORE_KEY].newValue || null;
-    if (session && store.cache && sameKdf(store.cache, session)) { try { session.data = await decryptWithKey(session.key, store.cache); render(); } catch {} }
+    await refreshFromDevice();
   });
   // Already unlocked (key held by the background)? Open straight away.
   const s = (await chrome.storage.session.get("khSession")).khSession, blob = loadBlob();
@@ -1349,7 +1530,8 @@ async function extStart() {
 // ---------- Android app bridge ----------
 function androidPublish() { const raw = RAW.get(session.key); if (raw) NandNestAndroid.unlocked(b64.to(raw), b64.to(session.salt), session.iter); }
 async function androidOpened() {
-  androidPublish();
+  androidPublish(); await pkNote();
+  if (pkAsk) return;
   let p = []; try { p = JSON.parse(NandNestAndroid.takePending() || "[]"); } catch {}
   if (p.length) {
     const results = p.map(item => applySave(session.data, item));
@@ -1382,11 +1564,22 @@ function androidAutofillRefresh() {
   $("afInfo").textContent = on ? "On. NandNest offers your logins in apps and in Chrome, and asks to save new ones." :
     "Turn this on so NandNest can fill in and save logins in other apps (Instagram, banking apps…) and in Chrome.";
   $("afBtn").textContent = on ? "Autofill settings" : "Turn on NandNest autofill";
+  const pk = NandNestAndroid.passkeysState(); // "" before Android 14, else "on" or "off"
+  $("pkSetup").classList.toggle("hidden", !pk);
+  $("pkSetupInfo").textContent = pk === "on" ? "On. When an app or website offers a passkey, you can save it in NandNest and sign in with it."
+    : "Sign in without a password. Turn this on, then pick NandNest in the list Android shows, so NandNest can save your passkeys.";
+  $("pkSetupBtn").textContent = pk === "on" ? "Passkey settings" : "Turn on passkeys";
 }
-window.khAndroidResume = () => { if (IS_ANDROID) androidAutofillRefresh(); };
+window.khAndroidResume = () => { if (IS_ANDROID) { androidAutofillRefresh(); refreshFromDevice(); } };
 async function androidStart() {
   document.querySelector('[data-panel="afSection"]').classList.remove("hidden");
   $("afBtn").onclick = () => NandNestAndroid.enableAutofill();
+  $("pkSetupBtn").onclick = () => NandNestAndroid.enablePasskeys();
+  try { const q = JSON.parse(NandNestAndroid.passkeyAsk() || "null"); if (q) {
+    const req = pkRequest(q.kind, q.options, q.host, true); // Android and NandNest's own code already checked who is asking
+    if (!req) return NandNestAndroid.passkeyAnswer(JSON.stringify({ error: "NotSupportedError" }));
+    pkAsk = { ...req, host: q.host, origin: q.origin, clientDataHash: q.clientDataHash, appName: q.appName, only: q.only }; pkPaintLocked();
+  } } catch { return NandNestAndroid.passkeyAnswer(JSON.stringify({ error: "NotAllowedError" })); }
   $("menuBtn").addEventListener("click", androidAutofillRefresh);
   $("syncBadge").addEventListener("click", androidAutofillRefresh);
   $("bioUnlockBtn").textContent = "Unlock with fingerprint";
@@ -1472,7 +1665,11 @@ window.__vaultTest = { entryMatchesHost, baseDomain, applySave, healthReport: ()
   const useHistory = !IS_ANDROID && history.pushState;
   let guarded = false, ignorePop = false;
   const anyOpen = () => [...document.querySelectorAll("dialog[open]")].some(d => !d._closing);
-  function guard() { if (!useHistory || guarded) return; try { history.pushState({ nnSheet: 1 }, ""); guarded = true; } catch {} }
+  function guard() {
+    if (!useHistory || guarded) return;
+    if (ignorePop) return void setTimeout(() => { if (anyOpen()) guard(); }, 50); // the last step back is still on its way
+    try { history.pushState({ nnSheet: 1 }, ""); guarded = true; } catch {}
+  }
   if (useHistory) {
     addEventListener("popstate", () => {
       if (ignorePop) { ignorePop = false; return; }
@@ -2124,7 +2321,7 @@ function startTour(replay) {
         : "Tap here and Turn on sync (one tap, no account). Then Link a new device shows a QR code: scan it with NandNest on your phone or laptop." },
     { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Your logins are locked with your vault password, and nobody else can open them, not even us. Forget it? Only your recovery key gets you back in, so keep it safe. NandNest locks itself after 5 minutes." },
     { el: () => $("menuBtn"), title: "Everything else lives here", text: IS_ANDROID
-        ? "Turn on Autofill in apps to fill logins inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
+        ? "Turn on Autofill and passkeys to sign in inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
         : "Check password health, make strong passwords, download a backup, and replay this tour any time." },
   ].filter(s => s.el());
   if (!steps.length) return;
@@ -2196,7 +2393,7 @@ $("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(() => startTour(
 })();
 
 // ---------- X close button on sheets + "Discard changes?" so nobody loses what they typed ----------
-const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg"];
+const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg", "skDlg"];
 const snap = d => [...d.querySelectorAll("input, textarea, select")].map(i => i.type === "checkbox" || i.type === "radio" ? i.checked : i.value).join("\u0001");
 const isDirty = d => d.querySelector("form") && d.id !== "genDlg" && d._snap != null && snap(d) !== d._snap;
 async function tryClose(d) {

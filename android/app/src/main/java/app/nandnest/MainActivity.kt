@@ -128,6 +128,11 @@ open class MainActivity : FragmentActivity() {
 
     private fun js(code: String) = main.post { if (!isFinishing) web.evaluateJavascript(code, null) }
 
+    /** A waiting passkey question and its answer. Only PasskeyActivity, which other apps can't open, has one. */
+    protected open fun passkeyQuestion(): String = ""
+    protected open fun passkeyAnswered(json: String) {}
+    protected open fun vaultOpened() {}
+
     /** Called after you unlock when Android asked NandNest to fill another app. */
     private fun finishAutofillAuth() {
         @Suppress("DEPRECATION")
@@ -143,6 +148,14 @@ open class MainActivity : FragmentActivity() {
     inner class Bridge {
         @JavascriptInterface fun loadBlob(): String = VaultSession.readBlobText(this@MainActivity)
         @JavascriptInterface fun saveBlob(json: String) = VaultSession.writeBlob(this@MainActivity, json)
+        /** The second lock's key for this phone, encrypted by Android's secure hardware. */
+        @JavascriptInterface fun loadSk(): String = SecondKey.load(this@MainActivity)
+        @JavascriptInterface fun saveSk(json: String) = SecondKey.save(this@MainActivity, json)
+        @JavascriptInterface fun passkeyAsk(): String = passkeyQuestion()
+        @JavascriptInterface fun passkeyAnswer(json: String) { main.post { passkeyAnswered(json) } }
+        @JavascriptInterface fun hasPasskeys(yes: Boolean) = Passkeys.note(this@MainActivity, yes)
+        @JavascriptInterface fun passkeysState(): String = Passkeys.state(this@MainActivity)
+        @JavascriptInterface fun enablePasskeys() = main.post { Passkeys.openSettings(this@MainActivity) }
         @JavascriptInterface fun session(): String = VaultSession.sessionJson()
         @JavascriptInterface fun takePending(): String = VaultSession.takePending()
         @JavascriptInterface fun isSaveFlow(): Boolean = forAutofill && intent.getBooleanExtra(EXTRA_SAVE, false)
@@ -150,6 +163,7 @@ open class MainActivity : FragmentActivity() {
         @JavascriptInterface fun unlocked(raw: String, salt: String, iter: Int) {
             VaultSession.unlock(raw, salt, iter)
             if (forAutofill && intent.getBooleanExtra(EXTRA_AUTH, false)) main.post { finishAutofillAuth() }
+            main.post { vaultOpened() }
         }
         /** Screenshots stay blocked everywhere except the recovery-key screen, so people can save their key. */
         @JavascriptInterface fun allowScreenshots(on: Boolean) = main.post {

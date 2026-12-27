@@ -47,6 +47,7 @@
     <img class="logo" src="icon.svg" alt="">
     <h1>Unlock your vault</h1>
     <p class="funline unlockline" id="unlockLine"></p>
+    <p class="muted center-t hidden" id="pkBanner"></p>
     <form id="unlockForm" autocomplete="off">
       <label for="unlockPw">Vault password</label>
       <input id="unlockPw" type="password" autocomplete="current-password" required>
@@ -54,11 +55,26 @@
       <button class="primary" style="width:100%;margin-top:6px" type="submit" id="unlockBtn">Unlock</button>
     </form>
     <button type="button" id="bioUnlockBtn" class="hidden" style="width:100%;margin-top:10px">Unlock with fingerprint / face</button>
+    <button type="button" id="skJoinBtn" class="hidden" style="width:100%;margin-top:10px">Link from another device</button>
+    <button type="button" id="pkOtherLocked" class="hidden" style="width:100%;margin-top:10px"></button>
     <button type="button" id="forgotBtn" class="linkish">Forgot your vault password?</button>
     <div id="forgotBox" class="forgot hidden">
       <p class="muted" id="forgotText"></p>
       <button type="button" class="primary hidden" id="useRecoveryBtn" style="width:100%">Use my recovery key</button>
     </div>
+  </div>
+</section>
+
+<!-- A website or app asks for a passkey (extension window, Android) -->
+<section id="pkView" class="wrap center hidden">
+  <div class="card narrow">
+    <img class="logo" src="icon.svg" alt="">
+    <h1 id="pkTitle"></h1>
+    <p class="muted center-t" id="pkText"></p>
+    <div id="pkList" class="pklist"></div>
+    <div class="error" id="pkErr"></div>
+    <button type="button" class="primary" id="pkGo" style="width:100%"></button>
+    <button type="button" id="pkOther" style="width:100%;margin-top:10px"></button>
   </div>
 </section>
 
@@ -107,6 +123,10 @@
     <label for="fTotp">2FA setup key (optional)</label>
     <input id="fTotp" autocapitalize="characters" spellcheck="false" placeholder="The code a site shows under 'can't scan the QR code?'">
     <div class="muted" style="font-size:.8rem;margin-top:4px">Lets NandNest show the 6-digit login codes, like Google Authenticator.</div>
+    <div id="pkBox" class="hidden">
+      <label>Passkeys</label>
+      <div id="pkRows" class="binlist"></div>
+    </div>
     <label class="check" style="margin-top:14px"><input type="checkbox" id="fFav"> ★ Favourite (shows at the top)</label>
     <div class="error" id="entryErr"></div>
     <label for="fNotes">Notes</label>
@@ -162,7 +182,7 @@
       <button type="button" class="mrow" id="healthBtn" data-icon="health"><b>Password health check</b><small>Find weak, reused or leaked passwords</small></button>
       <button type="button" class="mrow" id="genBtn" data-icon="dice"><b>Password generator</b><small>Make a strong random password</small></button>
       <button type="button" class="mrow" data-panel="syncPanel" data-icon="sync"><b>Sync between devices</b><small id="syncRowSub">Use the same vault on phone and computer</small></button>
-      <button type="button" class="mrow" data-panel="afSection" data-icon="apps"><b>Autofill in apps</b><small>Fill logins in other apps</small></button>
+      <button type="button" class="mrow" data-panel="afSection" data-icon="apps"><b>Autofill and passkeys</b><small>Sign in to other apps</small></button>
       <button type="button" class="mrow" data-panel="bioSection" data-icon="finger"><b>Fingerprint unlock</b><small id="bioRowSub">Unlock without typing</small></button>
       <button type="button" class="mrow" data-panel="rkSection" data-icon="life"><b>Recovery key</b><small id="rkRowSub">In case you forget your vault password</small></button>
       <button type="button" class="mrow" data-panel="backupPanel" data-icon="backup"><b>Backup &amp; import</b><small>Save a copy, or bring logins from Chrome</small></button>
@@ -170,7 +190,7 @@
       <button type="button" class="mrow" data-panel="themePanel" data-icon="theme"><b>Appearance</b><small id="themeRowSub">Light or dark</small></button>
       <button type="button" class="mrow" id="tourBtn" data-icon="help"><b>How NandNest works</b><small>A quick tour of the basics</small></button>
       <button type="button" class="mrow" data-panel="aboutPanel" data-icon="heart"><b>About NandNest</b><small>Who made it, and why</small></button>
-      <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Security</b><small>Change vault password, erase vault</small></button>
+      <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Security</b><small>Second lock, vault password, erase vault</small></button>
       <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b><small>NandNest also locks itself after 5 minutes</small></button>
     </div>
     <div id="syncPanel" class="mpanel hidden" data-title="Sync between devices">
@@ -191,9 +211,14 @@
         <button type="button" class="linkish" id="syncWipeBtn">Delete the synced copy</button>
       </div>
     </div>
-    <div id="afSection" class="mpanel hidden" data-title="Autofill in apps">
+    <div id="afSection" class="mpanel hidden" data-title="Autofill and passkeys">
       <p class="muted" id="afInfo"></p>
       <button type="button" id="afBtn" class="primary" style="width:100%">Turn on NandNest autofill</button>
+      <div id="pkSetup" class="hidden">
+        <h3 class="abouth">Passkeys</h3>
+        <p class="muted" id="pkSetupInfo"></p>
+        <button type="button" id="pkSetupBtn" class="primary" style="width:100%">Turn on passkeys</button>
+      </div>
     </div>
     <div id="bioSection" class="mpanel hidden" data-title="Fingerprint unlock">
       <h2>Fingerprint / face unlock</h2>
@@ -211,6 +236,7 @@
     </div>
     <div id="backupPanel" class="mpanel hidden" data-title="Backup &amp; import">
       <p class="muted">Your vault is saved on this device, and on your other devices if sync is on. Download a backup file now and then too. It's encrypted with your vault password.</p>
+      <p class="muted hidden" id="skBackupNote">The second lock is on, so a backup also needs the secret key on one of your devices. If you lose them all, open it with your recovery key.</p>
       <div class="row wrapflex">
         <button type="button" class="primary" id="exportBtn">Download backup</button>
         <button type="button" id="importBtn">Restore backup</button>
@@ -250,6 +276,9 @@
       </div>
     </div>
     <div id="secPanel" class="mpanel hidden" data-title="Security">
+      <div class="syncstate"><span>Second lock</span><b id="skState">Off</b></div>
+      <p class="muted" id="skInfo"></p>
+      <button type="button" class="primary" id="skBtn" style="width:100%;margin-bottom:18px">Turn on second lock</button>
       <div class="row wrapflex">
         <button type="button" id="changePwBtn">Change vault password</button>
         <button type="button" class="danger" id="wipeBtn">Erase vault from this device</button>
@@ -325,6 +354,30 @@
   </form>
 </dialog>
 
+<!-- Second lock: turn on or off -->
+<dialog id="skDlg">
+  <form id="skForm" class="card" method="dialog" autocomplete="off">
+    <h2 id="skTitle">Turn on the second lock</h2>
+    <div id="skOnText">
+      <p class="muted">NandNest makes a secret key and keeps it only on your devices. Your synced copy and new backups will then need your vault password <b>and</b> this key.</p>
+      <ul class="aboutlist">
+        <li>🔓 <b>Unlocking stays the same.</b> You just type your vault password.</li>
+        <li>📱 <b>Other devices need linking again,</b> once, with a code from this one.</li>
+        <li>🛟 <b>Lost all your devices?</b> Then only your recovery key opens your vault.</li>
+      </ul>
+    </div>
+    <p class="muted" id="skOffText">Your vault password alone will open your synced copy and new backups again.</p>
+    <label for="skPw">Your vault password</label>
+    <input id="skPw" type="password" required autocomplete="current-password">
+    <label class="check" id="skOkRow" style="margin-top:14px"><input type="checkbox" id="skOk"> My recovery key is saved somewhere safe</label>
+    <div class="error" id="skErr"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button type="button" id="skCancel">Cancel</button>
+      <button type="submit" class="primary" id="skGo">Turn on</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Sync setup (this device already has a vault) -->
 <dialog id="syncDlg">
   <form id="syncForm" class="card" method="dialog" autocomplete="off">
@@ -368,7 +421,7 @@
     <form id="codeForm" class="hidden" autocomplete="off">
       <p class="muted">On your other device, open <b>Menu → Sync between devices → Link a new device</b>, then type the code it shows.</p>
       <label for="codeIn">Code</label>
-      <input id="codeIn" class="codein" placeholder="7Q2-K9X" autocapitalize="characters" spellcheck="false" maxlength="9" required>
+      <input id="codeIn" class="codein" placeholder="7Q2-K9X" autocapitalize="characters" spellcheck="false" maxlength="24" required>
       <button type="submit" class="primary" id="codeGo" style="width:100%;margin-top:6px">Next</button>
     </form>
     <div class="error" id="joinErr"></div>
@@ -447,14 +500,17 @@
 <!-- Remote vault has a different vault password -->
 <dialog id="rekeyDlg">
   <form id="rekeyForm" class="card" method="dialog" autocomplete="off">
-    <h2>Vault password changed</h2>
-    <p class="muted">Your synced vault was changed to a new vault password on another device. Type the new vault password to keep syncing. This device will use it from now on.</p>
-    <label for="rekeyPw">New vault password</label>
-    <input id="rekeyPw" type="password" required>
+    <h2 id="rekeyTitle">Vault password changed</h2>
+    <p class="muted" id="rekeyText"></p>
+    <div id="rekeyPwBox">
+      <label for="rekeyPw">Vault password</label>
+      <input id="rekeyPw" type="password" required>
+    </div>
     <div class="error" id="rekeyErr"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px">
       <button type="button" id="rekeyCancel">Later</button>
-      <button type="submit" class="primary">Continue</button>
+      <button type="button" class="primary hidden" id="rekeyLink">Scan or type the code</button>
+      <button type="submit" class="primary" id="rekeyGo">Continue</button>
     </div>
   </form>
 </dialog>
@@ -496,6 +552,7 @@
   <div class="card center-t">
     <h2 id="delTitle">Delete this login?</h2>
     <p class="muted">It waits in the Void (your recycle bin) for 30 days, so you can still bring it back.</p>
+    <p class="muted hidden" id="delPk">This login has a passkey. Without it you may not be able to sign in, so make sure you have another way in first.</p>
     <button type="button" class="danger solid" id="delYes" style="width:100%;margin-top:6px">Delete</button>
     <button type="button" id="delNo" style="width:100%;margin-top:8px">Cancel</button>
   </div>
