@@ -5,5 +5,11 @@
         <item name="android:navigationBarColor">#f8f3f0</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
+    <!-- Only a question on top of the app you're in. -->
+    <style name="Theme.NandNest.Check" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">#800404</item>
+    </style>
     <color name="bg">#f8f3f0</color>
 </resources>

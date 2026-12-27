@@ -10,6 +10,7 @@
  *  - Network access is limited to the NandNest sync server and api.github.com (optional sync) and api.pwnedpasswords.com (leak check,
  *    only when asked, sending just a 5-character SHA-1 prefix: k-anonymity).
  */
+const APP_BUILD = 21; // raise with every release; tools/build-extension.sh copies it to version.json
 const STORE_KEY = "myvault.v1";
 const KDF_ITERATIONS = 600000;
 const AUTO_LOCK_MS = 5 * 60 * 1000;
@@ -117,7 +118,8 @@ function canon(d) {
   const del = Object.keys(d.deleted || {}).sort().map(k => [k, d.deleted[k]]);
   const bin = [...(d.bin || [])].sort((a, b) => a.id < b.id ? -1 : 1);
   const pur = Object.keys(d.purged || {}).sort().map(k => [k, d.purged[k]]);
-  return JSON.stringify([e, del, bin, pur]);
+  const dev = Object.keys(d.devices || {}).sort().map(k => [k, d.devices[k].t, !!d.devices[k].gone]);
+  return JSON.stringify([e, del, bin, pur, dev]);
 }
 const BIN_DAYS = 30;
 // Move a login to the recycle bin (it syncs as deleted, and the bin copy can be restored for 30 days).
@@ -168,6 +170,14 @@ function mergeData(local, remote) {
   const merged = { ...remote, ...local, entries, deleted, bin, purged };
   const km = [local.keyMeta, remote.keyMeta].filter(Boolean).sort((a, b) => (b.updated || "").localeCompare(a.updated || ""))[0];
   if (km) merged.keyMeta = km;
+  // Linked devices: the newest note about each device wins (added, or gone).
+  const devices = { ...(remote.devices || {}) };
+  for (const [id, d] of Object.entries(local.devices || {})) if (!devices[id] || (d.t || "") > (devices[id].t || "")) devices[id] = d;
+  if (Object.keys(devices).length) merged.devices = devices;
+  // Earlier places the synced vault lived, waiting to be cleaned up.
+  const olds = new Map();
+  for (const o of [...(remote.oldSync || []), ...(local.oldSync || [])]) { const cur = olds.get(o.id); if (!cur || o.wiped) olds.set(o.id, o); }
+  if (olds.size) merged.oldSync = [...olds.values()];
   return { merged, localChanged: canon(merged) !== canon(local), remoteChanged: canon(merged) !== canon(remote) };
 }
 const GH = "https://api.github.com", GIST_FILE = "myvault.json", GIST_DESC = "NandNest encrypted sync (please don't edit)";
@@ -219,6 +229,8 @@ async function nestFetch(path, opts = {}) {
   catch { throw new Error("offline"); }
   if (res.status === 401 || res.status === 403) throw new Error("auth");
   if (res.status === 409) throw new Error("conflict");
+  if (res.status === 410) throw new Error("gone"); // removed from another device
+  if (res.status === 429) throw new Error("busy");
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("http " + res.status);
   return res.json();
@@ -298,21 +310,44 @@ function hostOf(url) {
   if (!url) return "";
   try { return new URL(/^[a-z][\w+.-]*:\/\//i.test(url) ? url : "https://" + url).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; }
 }
-// "accounts.google.co.in" -> "google.co.in", "m.facebook.com" -> "facebook.com"
+// The part of an address one owner controls: "accounts.google.co.in" -> "google.co.in", "me.github.io" -> "me.github.io"
+// (everyone on github.io is a different person). Uses the Public Suffix List in lib/sitedata.js.
+const SITES = (typeof self !== "undefined" && self.NN_SITES) || { psl: "", known: {} };
+const PSL = new Set(SITES.psl.split(" "));
+const isIp = (h) => /^[\d.]+$/.test(h) || h.includes(":");
 function baseDomain(host) {
+  if (isIp(host)) return host;
   const p = host.split(".");
-  if (p.length <= 2) return host;
-  const sld = p[p.length - 2];
-  const twoPart = p[p.length - 1].length === 2 && /^(co|com|net|org|gov|ac|edu|ltd|plc|nic|res|gen|firm|ind)$/.test(sld);
-  return p.slice(twoPart ? -3 : -2).join(".");
+  let ending = 1; // labels in the public ending: ".com" is 1, ".co.in" is 2
+  for (let n = p.length; n >= 1; n--) {
+    const s = p.slice(-n).join(".");
+    if (PSL.has("!" + s)) { ending = n - 1; break; }
+    if (PSL.has(s) || (n > 1 && PSL.has("*." + p.slice(-n + 1).join(".")))) { ending = n; break; }
+  }
+  return p.slice(-(ending + 1)).join(".");
+}
+// The sites a login belongs to: its web address, or for a login with only a name, the real address of a well-known app.
+function entryHosts(x) {
+  const h = hostOf(x.url); if (h) return [h];
+  const name = (x.site || "").trim().toLowerCase();
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) return [hostOf(name)].filter(Boolean);
+  const k = name.replace(/\s+/g, "");
+  return Object.prototype.hasOwnProperty.call(SITES.known, k) ? SITES.known[k] : [];
 }
 function entryMatchesHost(x, host) {
-  host = host.replace(/^www\./, "").toLowerCase();
-  const eh = hostOf(x.url);
-  if (eh) return baseDomain(eh) === baseDomain(host);
-  const label = baseDomain(host).split(".")[0];
-  const name = (x.site || "").toLowerCase().replace(/\s+/g, "");
-  return !!label && label.length > 2 && (name === label || name === baseDomain(host) || name === host);
+  host = host.replace(/^www\./, "").toLowerCase(); if (!host) return false;
+  const base = baseDomain(host);
+  return entryHosts(x).some(h => baseDomain(h) === base);
+}
+// How well a login fits the page on screen. Only "yes" is ever offered on a page by itself.
+//  "insecure": right site, but the page is plain http and the login wasn't saved for http.
+//  "name": the login has no web address and only its name looks like the site; the person must confirm it.
+function matchKind(x, host, proto) {
+  host = host.replace(/^www\./, "").toLowerCase(); if (!host) return "";
+  if (entryMatchesHost(x, host)) return proto === "http:" && !/^http:\/\//i.test(x.url || "") && host !== "localhost" ? "insecure" : "yes";
+  if (entryHosts(x).length) return "";
+  const base = baseDomain(host), label = base.split(".")[0], name = (x.site || "").toLowerCase().replace(/\s+/g, "");
+  return label.length > 2 && name === label ? "name" : "";
 }
 function siteNameFor(host) { const l = baseDomain(host).split(".")[0]; return l ? l[0].toUpperCase() + l.slice(1) : host; }
 
@@ -320,8 +355,10 @@ function siteNameFor(host) { const l = baseDomain(host).split(".")[0]; return l 
 // Returns { status: "ok" | "ok-changed" | "off" | "rekey", remote } or throws ("offline", "auth", ...).
 // "rekey" means the synced copy uses another vault password; the app will ask for it.
 async function syncOnce(sess, saveLocalFn) {
-  const ad = syncAdapter(sess.data.sync); if (!ad) return { status: "off" };
+  if (!syncIsOn(sess.data)) return { status: "off" };
   for (let attempt = 0; attempt < 4; attempt++) {
+    if (sess.data.rekey) await finishRekey(sess, saveLocalFn);
+    const ad = syncAdapter(sess.data.sync); if (!ad) return { status: "off" };
     const cur = await ad.read();
     try {
       if (!cur) { const blob = await saveLocalFn(); await ad.write(blob, null); await saveLocalFn(); return { status: "ok" }; }
@@ -339,14 +376,68 @@ async function syncOnce(sess, saveLocalFn) {
   }
   throw new Error("busy");
 }
-// Upload this device's copy as-is (after a vault password change), replacing the synced copy.
-async function syncPushOver(sess, blob) {
-  const ad = syncAdapter(sess.data.sync); if (!ad) return;
+// ---------- changing the vault password while syncing ----------
+// The vault gets a new key and, on the NandNest server, a new home with a new secret, so a lost phone that knows
+// the old secret can't touch it. The old home keeps a last copy, locked with the new password, which tells
+// your other devices where to go once you type the new password there. If the upload fails (offline), data.rekey
+// remembers what's left to do, inside the encrypted vault, and the next sync finishes it.
+function startRekey(data, oldRaw, oldSalt, oldIter) {
+  if (!syncIsOn(data)) return;
+  // A change on top of an unfinished one: the synced copy still uses the first old key.
+  if (!data.rekey) data.rekey = { raw: b64.to(oldRaw), salt: b64.to(oldSalt), iter: oldIter, from: { ...data.sync } };
+  if (data.sync.kind === "nest") data.sync = nest.newLink();
+}
+async function finishRekey(sess, saveLocalFn) {
+  const rk = sess.data.rekey, from = syncAdapter(rk.from), moved = rk.from.kind === "nest";
   for (let attempt = 0; attempt < 4; attempt++) {
-    const cur = await ad.read();
-    try { await ad.write(blob, cur); return; } catch (e) { if (e.message !== "conflict") throw e; }
+    const cur = await from.read();
+    if (cur && cur.blob.salt === rk.salt && cur.blob.iter === rk.iter) { // still the old key: keep changes other devices made meanwhile
+      const old = await decryptWithKey(await keyFromRaw(b64.from(rk.raw)), cur.blob);
+      sess.data = mergeData(sess.data, old).merged;
+    } else if (cur && !sameKdf(cur.blob, sess)) { // another device changed the password too: go back and ask for that one
+      sess.data.sync = rk.from; delete sess.data.rekey; await saveLocalFn(); return;
+    }
+    const up = { ...sess.data }; delete up.rekey;
+    const blob = await encryptVault(sess.key, sess.salt, sess.iter, up);
+    try {
+      if (moved) { const to = syncAdapter(sess.data.sync); await to.write(blob, await to.read()); }
+      await from.write(blob, cur);
+    } catch (e) { if (e.message === "conflict") continue; throw e; }
+    delete sess.data.rekey;
+    if (moved) (sess.data.oldSync ||= []).push({ id: rk.from.id, secret: rk.from.secret, since: new Date().toISOString() });
+    await saveLocalFn(); return;
   }
   throw new Error("busy");
+}
+// After typing the new vault password on another device: join it there, following the vault to its new home.
+function adoptRekey(data, remote) {
+  const { merged } = mergeData(data, remote);
+  if (remote.sync?.kind === "nest" && data.sync?.kind === "nest") merged.sync = remote.sync;
+  return merged;
+}
+// Move the synced vault to a new home and close the old one, so every other device drops out.
+async function syncMoveAway(sess, saveLocalFn, me) {
+  await syncOnce(sess, saveLocalFn);
+  const old = sess.data.sync, link = nest.newLink(), mine = sess.data.devices?.[me];
+  const now = new Date().toISOString();
+  const devices = {}; for (const [id, d] of Object.entries(sess.data.devices || {})) devices[id] = id === me ? d : { ...d, gone: true, t: now };
+  if (mine) devices[me] = mine;
+  const next = { ...sess.data, sync: link, devices };
+  await nest.write(link, await encryptVault(sess.key, sess.salt, sess.iter, next), 0);
+  sess.data = { ...sess.data, sync: link, devices, oldSync: [...(sess.data.oldSync || []), { id: old.id, secret: old.secret, since: new Date(0).toISOString() }] };
+  await saveLocalFn();
+  await wipeOldHomes(sess, saveLocalFn, true);
+}
+// Close earlier homes of the synced vault: after 30 days, or right away with all = true. Throws if one couldn't be closed and all is set.
+async function wipeOldHomes(sess, saveLocalFn, all) {
+  let changed = false, failed = null;
+  for (const o of sess.data.oldSync || []) {
+    if (o.wiped || (!all && Date.now() - Date.parse(o.since || 0) < BIN_DAYS * 864e5)) continue;
+    try { await nest.wipe(o); } catch (e) { if (e.message !== "gone") { failed = e; continue; } }
+    o.wiped = true; changed = true;
+  }
+  if (changed) await saveLocalFn();
+  if (failed && all) throw failed;
 }
 
 function uid() { return b64.to(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/=]/g, ""); }
@@ -356,18 +447,27 @@ function applySave(data, item) {
   const now = new Date().toISOString();
   const host = hostOf(item.url) || item.host || "";
   const user = (item.username || "").trim();
-  const fits = (x) => item.app ? (x.android === item.app || (!!host && entryMatchesHost(x, host)) || (!!hostOf(x.url) && baseDomain(hostOf(x.url)) === item.app.split(".").slice(0, 2).reverse().join("."))) : entryMatchesHost(x, host);
-  const same = data.entries.find(x => fits(x) && (x.user || "").toLowerCase() === user.toLowerCase());
+  const url = host ? (item.proto === "http:" ? "http://" : "https://") + host : "";
+  const sameUser = (x) => (x.user || "").toLowerCase() === user.toLowerCase();
+  const fits = (x) => item.app ? x.android === item.app && (!x.androidSig || !item.appSig || x.androidSig === item.appSig) : entryMatchesHost(x, host);
+  const same = data.entries.find(x => fits(x) && sameUser(x));
   if (same) {
+    if (item.app && item.appSig && !same.androidSig) { same.androidSig = item.appSig; same.updated = now; if (same.pw === item.password) return "updated"; }
     if (same.pw === item.password) return "same";
     if (same.pw) { (same.history ||= []).unshift({ pw: same.pw, until: now }); same.history.splice(5); }
     same.pw = item.password; same.pwChanged = now; same.updated = now; delete same.leaked;
-    if (item.app) same.android = item.app;
     return "updated";
   }
-  const e = { id: uid(), created: now, updated: now, pwChanged: now, site: item.siteName || siteNameFor(host), url: host ? "https://" + host : "",
+  // The same username and password are already saved under this name, just not tied to this site or app yet: tie them.
+  const label = item.app ? (item.siteName || "").toLowerCase().replace(/\s+/g, "") : baseDomain(host).split(".")[0];
+  const twin = data.entries.find(x => sameUser(x) && x.pw === item.password && (x.site || "").toLowerCase().replace(/\s+/g, "") === label && (item.app ? !x.android : !entryHosts(x).length));
+  if (twin) {
+    if (item.app) { twin.android = item.app; if (item.appSig) twin.androidSig = item.appSig; } else twin.url = url;
+    twin.updated = now; return "updated";
+  }
+  const e = { id: uid(), created: now, updated: now, pwChanged: now, site: item.siteName || siteNameFor(host), url,
     user, pw: item.password, notes: "", folder: "", totp: "", fav: false };
-  if (item.app) e.android = item.app;
+  if (item.app) { e.android = item.app; if (item.appSig) e.androidSig = item.appSig; }
   data.entries.push(e);
   return "added";
 }

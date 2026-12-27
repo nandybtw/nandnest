@@ -16,3 +16,15 @@ class_name = "Pair"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Vault", "Pair"]
+
+# Requests per minute from one internet address, counted by Cloudflare at each of its locations.
+[[ratelimits]]
+name = "LIMIT_ALL"
+namespace_id = "7101"
+simple = { limit = 300, period = 60 }
+
+# New vaults, new link codes and typed link codes (counted separately).
+[[ratelimits]]
+name = "LIMIT_NEW"
+namespace_id = "7102"
+simple = { limit = 20, period = 60 }

@@ -1,18 +1,34 @@
 package app.nandnest
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.URI
 
-/** Matches saved logins to websites (by domain) and apps (by package name). Mirrors core.js. */
+/** Matches saved logins to websites. Mirrors core.js, and reads the same lib/sitedata.js. */
 object Match {
-    private val twoPart = Regex("^(co|com|net|org|gov|ac|edu|ltd|plc|nic|res|gen|firm|ind)$")
+    @Volatile private var psl: Set<String> = emptySet()
+    @Volatile private var known: JSONObject = JSONObject()
 
+    fun load(ctx: Context) {
+        if (psl.isEmpty()) loadText(ctx.applicationContext.assets.open("lib/sitedata.js").bufferedReader().use { it.readText() })
+    }
+    @Synchronized fun loadText(js: String) {
+        val j = JSONObject(js.substring(js.indexOf('{'), js.lastIndexOf('}') + 1))
+        known = j.getJSONObject("known"); psl = j.getString("psl").split(" ").toHashSet()
+    }
+
+    /** The part of an address one owner controls: accounts.google.co.in -> google.co.in, me.github.io -> me.github.io */
     fun baseDomain(hostIn: String): String {
         val host = hostIn.lowercase().removePrefix("www.")
+        if (host.contains(":") || host.all { it.isDigit() || it == '.' }) return host
         val p = host.split(".")
-        if (p.size <= 2) return host
-        val two = p.last().length == 2 && twoPart.matches(p[p.size - 2])
-        return p.takeLast(if (two) 3 else 2).joinToString(".")
+        var ending = 1
+        for (n in p.size downTo 1) {
+            val s = p.takeLast(n).joinToString(".")
+            if ("!$s" in psl) { ending = n - 1; break }
+            if (s in psl || (n > 1 && "*." + p.takeLast(n - 1).joinToString(".") in psl)) { ending = n; break }
+        }
+        return p.takeLast(ending + 1).joinToString(".")
     }
 
     fun hostOf(url: String?): String {
@@ -21,22 +37,23 @@ object Match {
         return runCatching { URI(u).host?.lowercase()?.removePrefix("www.") ?: "" }.getOrDefault("")
     }
 
-    fun matches(e: JSONObject, pkg: String?, webDomain: String?): Boolean {
-        if (!webDomain.isNullOrBlank()) {
-            val eh = hostOf(e.optString("url"))
-            val base = baseDomain(webDomain)
-            if (eh.isNotEmpty()) return baseDomain(eh) == base
-            val label = base.substringBefore(".")
-            val name = e.optString("site").lowercase().replace(Regex("\\s+"), "")
-            return label.length > 2 && (name == label || name == base)
-        }
-        if (pkg.isNullOrBlank()) return false
-        if (e.optString("android") == pkg) return true
-        // com.instagram.android -> instagram.com ; com.google.android.gm -> google.com
-        val parts = pkg.lowercase().split(".")
-        if (parts.size < 2) return false
+    private fun entryHosts(e: JSONObject): List<String> {
+        val h = hostOf(e.optString("url")); if (h.isNotEmpty()) return listOf(h)
+        val name = e.optString("site").trim().lowercase()
+        if (Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$").matches(name)) return listOf(hostOf(name)).filter { it.isNotEmpty() }
+        val a = known.optJSONArray(name.replace(Regex("\\s+"), "")) ?: return emptyList()
+        return (0 until a.length()).map { a.getString(it) }
+    }
+
+    fun matchesWeb(e: JSONObject, webDomain: String): Boolean {
+        val base = baseDomain(webDomain)
+        return base.isNotEmpty() && entryHosts(e).any { baseDomain(it) == base }
+    }
+
+    /** com.instagram.android looks like it belongs to instagram.com. Only a guess: anyone can pick a package name. */
+    fun looksLikeApp(e: JSONObject, pkg: String): Boolean {
+        val parts = pkg.lowercase().split("."); if (parts.size < 2) return false
         val reverse = "${parts[1]}.${parts[0]}"
-        val eh = hostOf(e.optString("url"))
-        return eh.isNotEmpty() && baseDomain(eh) == reverse
+        return entryHosts(e).any { baseDomain(it) == reverse }
     }
 }

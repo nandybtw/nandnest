@@ -34,7 +34,10 @@ import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
 /** The NandNest app: the same vault screens as the website, plus a bridge to Android autofill. */
-class MainActivity : FragmentActivity() {
+open class MainActivity : FragmentActivity() {
+    /** True only in FillActivity, which other apps can't open. The autofill extras are ignored everywhere else. */
+    protected open val forAutofill get() = false
+
     companion object {
         const val EXTRA_AUTH = "nandnest_autofill_auth"
         const val EXTRA_SAVE = "nandnest_autofill_save"
@@ -58,8 +61,8 @@ class MainActivity : FragmentActivity() {
     private val createDoc = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val data = pendingBackup; pendingBackup = null
         if (uri != null && data != null) {
-            contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) }
-            js("toast('Backup saved (encrypted)')")
+            val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(data.toByteArray()) } }.isSuccess
+            js("khAndroidBackupDone($ok)")
         }
     }
 
@@ -142,11 +145,11 @@ class MainActivity : FragmentActivity() {
         @JavascriptInterface fun saveBlob(json: String) = VaultSession.writeBlob(this@MainActivity, json)
         @JavascriptInterface fun session(): String = VaultSession.sessionJson()
         @JavascriptInterface fun takePending(): String = VaultSession.takePending()
-        @JavascriptInterface fun isSaveFlow(): Boolean = intent.getBooleanExtra(EXTRA_SAVE, false)
+        @JavascriptInterface fun isSaveFlow(): Boolean = forAutofill && intent.getBooleanExtra(EXTRA_SAVE, false)
         @JavascriptInterface fun locked() = VaultSession.lock()
         @JavascriptInterface fun unlocked(raw: String, salt: String, iter: Int) {
             VaultSession.unlock(raw, salt, iter)
-            if (intent.getBooleanExtra(EXTRA_AUTH, false)) main.post { finishAutofillAuth() }
+            if (forAutofill && intent.getBooleanExtra(EXTRA_AUTH, false)) main.post { finishAutofillAuth() }
         }
         /** Screenshots stay blocked everywhere except the recovery-key screen, so people can save their key. */
         @JavascriptInterface fun allowScreenshots(on: Boolean) = main.post {
@@ -154,7 +157,7 @@ class MainActivity : FragmentActivity() {
             else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         @JavascriptInterface fun saveDone() {
-            if (intent.getBooleanExtra(EXTRA_SAVE, false)) main.postDelayed({ finish() }, 1400)
+            if (forAutofill && intent.getBooleanExtra(EXTRA_SAVE, false)) main.postDelayed({ finish() }, 1400)
         }
         @JavascriptInterface fun copy(text: String, sensitive: Boolean) = main.post {
             val cm = getSystemService(ClipboardManager::class.java)

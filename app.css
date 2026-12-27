@@ -613,3 +613,8 @@ h1.gameflip { cursor: pointer; }
 h1.gameflip .brandwords .bw-a { transform: translateY(-110%); opacity: 0; }
 h1.gameflip .brandwords .bw-b { transform: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .logohold .mini, .logohold .gameface, .brandwords > span { transition: opacity .3s; } }
+
+/* Vault password suggestion, linked devices */
+.suggestbtn { padding: 6px 0 0; margin: 0; text-align: left; }
+.suggest { margin-top: 10px; } .suggest .row { margin-top: 8px; } .suggest .gen-out { word-break: break-word; }
+#devBox button { width: 100%; margin-top: 10px; }

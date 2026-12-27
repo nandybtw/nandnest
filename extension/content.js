@@ -1,6 +1,7 @@
 // NandNest content script: offers to fill logins on login pages and to save logins you type.
 // It never sees your vault; it asks the background for the logins that fit this site, and gets a password
-// only after you pick one. Its buttons live in a closed shadow DOM so the page can't read or click them.
+// only after you pick one. Its buttons live in a closed shadow DOM so the page can't read or click them, and a
+// click only counts if the box was really visible on screen (see "seen" below), so a page can't hide it under something else.
 (() => {
   if (window.__nandnest) return; window.__nandnest = true;
   const send = (m) => chrome.runtime.sendMessage(m).catch(() => ({}));
@@ -55,6 +56,26 @@
   const header = (onClose) => { const h = el("div", "hd"); h.append(el("span", "hex"), el("span", null, "NandNest")); if (onClose) { const x = el("button", "x", "×"); x.title = "Close"; x.onclick = onClose; h.append(x); } return h; };
   dd.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the field
 
+  // ---------- is the box really visible? ----------
+  // Chrome reports whether the box is fully on screen, not see-through, and not covered by anything on the page.
+  // A click counts only if that was true for a moment before it and stays true just after.
+  const SEEN_MS = 300, HOLD_MS = 250;
+  const since = new Map([[dd, 0], [bar, 0]]);
+  const watcher = new IntersectionObserver((list) => {
+    for (const x of list) { const ok = x.isVisible === true && x.intersectionRatio >= 0.98; since.set(x.target, ok ? since.get(x.target) || performance.now() : 0); }
+  }, { trackVisibility: true, delay: 100, threshold: [0, 0.5, 0.98, 1] });
+  watcher.observe(dd); watcher.observe(bar);
+  const seen = (box) => { const t = since.get(box); return !!t && performance.now() - t >= SEEN_MS; };
+  async function honest(e, box) { // a real click by a person, on a box they could see
+    if (!e.isTrusted || !seen(box)) return false;
+    await new Promise(r => setTimeout(r, HOLD_MS));
+    return seen(box);
+  }
+  async function useNandNest() { // can't be sure on this page: use NandNest's own window instead, which pages can't touch
+    const o = await send({ type: "openPopup" });
+    if (!o || !o.ok) showNote("Something on this page is covering NandNest. Click the NandNest icon in your toolbar to fill.");
+  }
+
   // ---------- fill dropdown ----------
   let ddFor = null, lockedShown = false;
   function hideDd() { dd.hidden = true; ddFor = null; }
@@ -78,7 +99,7 @@
       dd.append(header(null));
       for (const it of r.items) {
         const b = el("button", "it", it.user || "(no username)"); b.append(el("small", null, it.site));
-        b.onclick = async () => { const f = await send({ type: "fill", id: it.id }); hideDd(); if (f.pw != null) fill(f.user, f.pw, input); };
+        b.onclick = async (e) => { if (!e.isTrusted) return; const ok = await honest(e, dd); hideDd(); if (!ok) return useNandNest(); const f = await send({ type: "fill", id: it.id }); if (f.pw != null) fill(f.user, f.pw, input); };
         dd.append(b);
       }
     } else return;
@@ -132,7 +153,8 @@
     m.lastChild.style.color = "#66708a";
     const row = el("div", "row");
     const save = el("button", "b p", r.mode === "update" ? "Update" : "Save");
-    save.onclick = async () => {
+    save.onclick = async (e) => {
+      if (!(await honest(e, bar))) return;
       const s = await send({ type: "save" });
       if (s.locked) showNote(s.opened ? "Unlock NandNest to finish saving." : "Click the NandNest icon in your toolbar and unlock. Your login will be saved then.");
       else if (s.result) showNote(s.result === "updated" ? "Password updated ✓" : "Saved to NandNest ✓");
@@ -148,7 +170,7 @@
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type !== "doFill" || sender.id !== chrome.runtime.id) return;
     const here = location.hostname.replace(/^www\./, "");
-    if (msg.host && !(here === msg.host || here.endsWith("." + msg.host) || msg.host.endsWith("." + here))) return reply({ ok: false });
+    if (here !== msg.host || location.protocol !== msg.proto) return reply({ ok: false }); // the page changed since you opened NandNest
     const a = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
     fill(msg.user, msg.pw, a); reply({ ok: true });
   });

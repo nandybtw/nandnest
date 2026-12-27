@@ -23,21 +23,29 @@ object StructureParser {
         val form = ParsedForm()
         form.packageName = structure.activityComponent?.packageName ?: ""
         val fields = mutableListOf<AssistStructure.ViewNode>()
-        for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode, form, fields)
+        val site = HashMap<AssistStructure.ViewNode, String?>() // the website each box belongs to
+        var first: String? = null
+        fun walk(node: AssistStructure.ViewNode, inherited: String?) {
+            val here = node.webDomain?.takeIf { it.isNotBlank() }
+            if (here != null && first == null) first = here
+            val domain = here ?: inherited
+            if (node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT && node.visibility == View.VISIBLE) { fields.add(node); site[node] = domain }
+            for (i in 0 until node.childCount) walk(node.getChildAt(i), domain)
+        }
+        for (i in 0 until structure.windowNodeCount) walk(structure.getWindowNodeAt(i).rootViewNode, null)
         val pw = fields.firstOrNull { isPassword(it) }
         val user = fields.firstOrNull { it !== pw && isUsername(it) }
             ?: pw?.let { p -> fields.takeWhile { it !== p }.lastOrNull { !isPassword(it) && isTextish(it) } }
+        // Take the website from the box itself: a page can show another site inside it. Some browsers only name the
+        // website in their address bar, so fall back to that when the box doesn't say.
+        val main = pw ?: user
+        form.webDomain = main?.let { site[it] } ?: first
+        val sameSite = user == null || pw == null || site[user] == site[pw]
         form.passwordId = pw?.autofillId
-        form.usernameId = user?.autofillId
+        form.usernameId = if (sameSite) user?.autofillId else null
         form.passwordValue = pw?.autofillValue?.takeIf { it.isText }?.textValue?.toString()
-        form.usernameValue = user?.autofillValue?.takeIf { it.isText }?.textValue?.toString()
+        form.usernameValue = user?.takeIf { sameSite }?.autofillValue?.takeIf { it.isText }?.textValue?.toString()
         return form
-    }
-
-    private fun walk(node: AssistStructure.ViewNode, form: ParsedForm, out: MutableList<AssistStructure.ViewNode>) {
-        node.webDomain?.takeIf { it.isNotBlank() && form.webDomain == null }?.let { form.webDomain = it }
-        if (node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT && node.visibility == View.VISIBLE) out.add(node)
-        for (i in 0 until node.childCount) walk(node.getChildAt(i), form, out)
     }
 
     private fun hints(n: AssistStructure.ViewNode) = n.autofillHints?.map { it.lowercase() } ?: emptyList()

@@ -1,6 +1,6 @@
 // NandNest background worker. Holds the unlocked key in chrome.storage.session (memory only, never written
 // to disk, only readable by NandNest's own pages) so it can fill and save logins while you browse.
-importScripts("core.js");
+importScripts("lib/sitedata.js", "core.js");
 const SESSION = "khSession", PENDING = "khPending", CAPTURED = "khCaptured", HINTS = "khHints", NEVER = "khNever";
 const LOCK_MINUTES = 15, CAPTURE_TTL = 3 * 60 * 1000;
 
@@ -35,6 +35,7 @@ async function handle(msg, sender) {
   const fromPage = !!sender.tab;
   if (fromPage && sender.frameId !== 0) return { error: "frame" };
   const host = fromPage ? hostOf(sender.url) : "";
+  const proto = fromPage ? (/^[a-z]+:/.exec(sender.url || "") || [""])[0] : "";
   const tabId = fromPage ? sender.tab.id : null;
 
   switch (msg.type) {
@@ -44,15 +45,15 @@ async function handle(msg, sender) {
       if (!fromPage || !host) return { items: [] };
       const sess = await getSession();
       if (!sess) return { locked: true, hasVault: !!store.get() };
-      bump();
-      return { items: sess.data.entries.filter(x => x.pw && entryMatchesHost(x, host)).map(x => ({ id: x.id, site: x.site, user: x.user || "" })) };
+      // Not a sign that you're here (a page can focus boxes by itself), so it doesn't put off the lock.
+      return { items: sess.data.entries.filter(x => x.pw && matchKind(x, host, proto) === "yes").map(x => ({ id: x.id, site: x.site, user: x.user || "" })) };
     }
 
     case "fill": { // the person picked a login in the dropdown on this page
       if (!fromPage) return { error: "nope" };
       const sess = await getSession(); if (!sess) return { locked: true };
       const x = sess.data.entries.find(e => e.id === msg.id);
-      if (!x || !entryMatchesHost(x, host)) return { error: "nomatch" };
+      if (!x || matchKind(x, host, proto) !== "yes") return { error: "nomatch" };
       bump();
       return { user: x.user || "", pw: x.pw || "" };
     }
@@ -71,7 +72,7 @@ async function handle(msg, sender) {
       if (never.includes(baseDomain(host))) return { ignored: true };
       let username = msg.username || "";
       if (!username) { const h = (await getMap(HINTS))[baseDomain(host)]; if (h && Date.now() - h.time < 10 * 60 * 1000) username = h.username; }
-      const c = await getMap(CAPTURED); c[tabId] = { host, username, password: msg.password, time: Date.now() }; await setMap(CAPTURED, c);
+      const c = await getMap(CAPTURED); c[tabId] = { host, proto, username, password: msg.password, time: Date.now() }; await setMap(CAPTURED, c);
       return { ok: true };
     }
 

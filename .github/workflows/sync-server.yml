@@ -4,22 +4,25 @@ name: Sync server
 # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. The server only stores encrypted vaults.
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
     paths: ["sync-server/**", ".github/workflows/sync-server.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Check the Cloudflare secrets
         env:
           T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$T" ] || [ -z "$A" ]; then echo "::notice::No Cloudflare secrets in this repo, so nothing to deploy here. (The server is deployed from a laptop with wrangler.)"; echo "SKIP=1" >> "$GITHUB_ENV"; fi
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: env.SKIP != '1'
         with:
           node-version: "22"
@@ -31,7 +34,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx wrangler deploy 2>&1 | tee deploy.log
       - name: Report
         if: always() && env.SKIP != '1'

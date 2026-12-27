@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; manifest-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src https://nandnest-sync.nandnest.workers.dev https://api.github.com https://api.pwnedpasswords.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src https://nandnest-sync.nandnest.workers.dev https://api.github.com https://api.pwnedpasswords.com https://nandybtw.github.io; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#800404">
 <title>NandNest</title>
@@ -27,7 +27,7 @@
     <p class="muted">Pick one vault password. It unlocks everything else and is never stored anywhere. Next, you'll get a recovery key, just in case you ever forget it.</p>
     <form id="setupForm" autocomplete="off">
       <label for="setupPw">Vault password (at least 12 characters)</label>
-      <input id="setupPw" type="password" autocomplete="new-password" required minlength="12">
+      <input id="setupPw" type="password" autocomplete="new-password" required>
       <div class="strength"><div id="setupStrength"></div></div>
       <label for="setupPw2">Type it again</label>
       <input id="setupPw2" type="password" autocomplete="new-password" required>
@@ -91,6 +91,7 @@
     <input id="fSite" required placeholder="e.g. Instagram">
     <label for="fUrl">Web address (optional)</label>
     <input id="fUrl" type="text" inputmode="url" placeholder="instagram.com">
+    <div class="muted" id="urlHint" style="font-size:.8rem;margin-top:4px">Add it so NandNest fills this login only on the real site.</div>
     <label for="fUser">Username or email</label>
     <input id="fUser" autocomplete="off">
     <label for="fPw">Password</label>
@@ -183,6 +184,12 @@
         <button type="button" class="danger" id="syncOffBtn">Turn off sync on this device</button>
         <button type="button" class="linkish" id="ghSetupBtn">Use GitHub instead (advanced)</button>
       </div>
+      <div id="devBox" class="hidden">
+        <h3 class="abouth">Linked devices</h3>
+        <div id="devList" class="binlist"></div>
+        <button type="button" class="danger" id="devRemoveBtn">Remove all other devices</button>
+        <button type="button" class="linkish" id="syncWipeBtn">Delete the synced copy</button>
+      </div>
     </div>
     <div id="afSection" class="mpanel hidden" data-title="Autofill in apps">
       <p class="muted" id="afInfo"></p>
@@ -213,7 +220,7 @@
     <div id="aboutPanel" class="mpanel hidden" data-title="About NandNest">
       <div class="about center-t">
         <img src="icon.svg" alt="" class="aboutlogo">
-        <p class="muted aboutver">Version 1.0 · Made in India 🇮🇳</p>
+        <p class="muted aboutver">Version 1.1 · Made in India 🇮🇳</p>
         <p class="aboutby">Made with love by <b>Nandhu</b> ❤️</p>
       </div>
       <h3 class="abouth">The story</h3>
@@ -274,7 +281,7 @@
     <label for="recCode">Recovery key</label>
     <input id="recCode" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NEST-XXXX-XXXX-...">
     <label for="recNew">New vault password (at least 12 characters)</label>
-    <input id="recNew" type="password" required minlength="12" autocomplete="new-password">
+    <input id="recNew" type="password" required autocomplete="new-password">
     <div class="strength"><div id="recStrength"></div></div>
     <label for="recNew2">Type it again</label>
     <input id="recNew2" type="password" required autocomplete="new-password">
@@ -306,7 +313,7 @@
     <label for="pwOld">Current vault password</label>
     <input id="pwOld" type="password" required>
     <label for="pwNew">New vault password (at least 12 characters)</label>
-    <input id="pwNew" type="password" required minlength="12">
+    <input id="pwNew" type="password" required>
     <div class="strength"><div id="pwStrength"></div></div>
     <label for="pwNew2">Type it again</label>
     <input id="pwNew2" type="password" required>
@@ -508,6 +515,7 @@
 <input type="file" id="csvFile" accept=".csv,text/csv" class="hidden">
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="lib/sitedata.js"></script>
 <script src="core.js"></script>
 <script src="lib/qrcode.js"></script>
 <script src="app.js"></script>

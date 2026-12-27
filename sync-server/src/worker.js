@@ -32,12 +32,35 @@ function sameStr(a, b) { // constant-time-ish compare of equal-length hex string
   return d === 0;
 }
 
+// Request limits. Each count is kept by Cloudflare for a minute, in memory; NandNest stores no addresses.
+async function over(limiter, key) {
+  if (!limiter) return false;
+  try { return !(await limiter.limit({ key })).success; } catch { return false; } // never lock people out because the counter failed
+}
+const slow = () => json({ error: "slow down" }, 429);
+// Reads the body but gives up as soon as it passes the size limit.
+async function readBody(req, max) {
+  if (+(req.headers.get("Content-Length") || 0) > max * 3) return null;
+  const rd = req.body?.getReader(); if (!rd) return "";
+  const parts = []; let size = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    size += value.length; if (size > max * 3) { await rd.cancel(); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
+  const text = new TextDecoder().decode(all);
+  return text.length > max ? null : text;
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
     const parts = url.pathname.split("/").filter(Boolean); // ["v1", "vault", id] | ["v1", "pair"] | ["v1", "pair", code]
+    const ip = req.headers.get("CF-Connecting-IP") || "unknown";
     try {
+      if (await over(env.LIMIT_ALL, ip)) return slow();
       if (parts[0] !== "v1") return parts.length === 0 ? json({ app: "nandnest-sync", ok: true }) : json({ error: "not found" }, 404);
 
       if (parts[1] === "vault" && parts.length === 3) {
@@ -49,10 +72,11 @@ export default {
         const hash = await sha256hex(secret);
         if (req.method === "GET") return json(...await stub.read(hash));
         if (req.method === "PUT") {
-          const body = await req.text();
-          if (body.length > MAX_BLOB + 100) return json({ error: "too big" }, 413);
+          const body = await readBody(req, MAX_BLOB + 100);
+          if (body === null) return json({ error: "too big" }, 413);
           let p; try { p = JSON.parse(body); } catch { return json({ error: "bad json" }, 400); }
-          if (!p || typeof p.blob !== "object" || !Number.isInteger(p.rev) || p.rev < 0) return json({ error: "bad request" }, 400);
+          if (!p || !p.blob || typeof p.blob !== "object" || Array.isArray(p.blob) || !Number.isInteger(p.rev) || p.rev < 0) return json({ error: "bad request" }, 400);
+          if (p.rev === 0 && await over(env.LIMIT_NEW, "vault:" + ip)) return slow(); // new vaults
           return json(...await stub.write(hash, JSON.stringify(p.blob), p.rev));
         }
         if (req.method === "DELETE") return json(...await stub.wipe(hash));
@@ -60,8 +84,9 @@ export default {
       }
 
       if (parts[1] === "pair" && parts.length === 2 && req.method === "POST") {
-        const body = await req.text();
-        if (body.length > MAX_PAIR) return json({ error: "too big" }, 413);
+        if (await over(env.LIMIT_NEW, "pair:" + ip)) return slow();
+        const body = await readBody(req, MAX_PAIR);
+        if (body === null) return json({ error: "too big" }, 413);
         let p; try { p = JSON.parse(body); } catch { return json({ error: "bad json" }, 400); }
         if (typeof p?.payload !== "string" || !p.payload) return json({ error: "bad request" }, 400);
         for (let tries = 0; tries < 5; tries++) {
@@ -75,6 +100,7 @@ export default {
       if (parts[1] === "pair" && parts.length === 3 && req.method === "GET") {
         const code = parts[2].toUpperCase().replace(/[^0-9A-Z]/g, "");
         if (code.length !== 6) return json({ error: "bad code" }, 400);
+        if (await over(env.LIMIT_NEW, "take:" + ip)) return slow(); // nobody gets to guess codes quickly
         const payload = await env.PAIR.get(env.PAIR.idFromName(code)).take();
         return payload ? json({ payload }) : json({ error: "not found" }, 404);
       }
@@ -94,6 +120,7 @@ export class Vault extends DurableObject {
     const owner = await s.get("hash");
     if (!owner) return [{ error: "not found" }, 404];
     if (!sameStr(owner, hash)) return [{ error: "auth" }, 403];
+    if (await s.get("gone")) return [{ error: "gone" }, 410];
     return [{ rev: (await s.get("rev")) || 0, blob: JSON.parse((await s.get("blob")) || "null") }, 200];
   }
   async write(hash, blobStr, rev) {
@@ -101,6 +128,7 @@ export class Vault extends DurableObject {
     const s = this.ctx.storage;
     const owner = await s.get("hash");
     if (owner && !sameStr(owner, hash)) return [{ error: "auth" }, 403];
+    if (owner && await s.get("gone")) return [{ error: "gone" }, 410];
     const cur = owner ? (await s.get("rev")) || 0 : 0;
     if (rev !== cur) return [{ error: "conflict", rev: cur }, 409];
     await s.put({ hash, rev: cur + 1, blob: blobStr, updated: Date.now() });
@@ -111,7 +139,9 @@ export class Vault extends DurableObject {
     const owner = await s.get("hash");
     if (!owner) return [{ ok: true }, 200];
     if (!sameStr(owner, hash)) return [{ error: "auth" }, 403];
+    // Everything goes except a small "closed" note, so a removed device can't quietly start it again.
     await s.deleteAll();
+    await s.put({ hash: owner, gone: true });
     return [{ ok: true }, 200];
   }
 }
