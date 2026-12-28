@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NandNest",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Your own encrypted password manager. Saves and fills logins, syncs with the NandNest app on your phone.",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_popup": "index.html?popup=1", "default_title": "NandNest", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
