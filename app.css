@@ -664,3 +664,51 @@ button.mtile { position: relative; display: grid; justify-items: center; align-c
 #lostDone .syncstate + .syncstate { margin-top: 8px; }
 #lostDlg a { color: var(--accent); }
 :root[data-theme="dark"] #lostDlg a { color: #e3bf4f; }
+
+/* + Add chooser, cards, IDs and Wi-Fi */
+.addtiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.addtiles button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 108px; padding: 14px 8px; border-radius: 18px; }
+.addtiles svg, .avatar.kind svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.addtiles svg { color: #800404; margin-bottom: 4px; }
+.addtiles b { font-weight: 600; }
+.addtiles small { color: var(--muted); font-size: .8rem; }
+:root[data-theme="dark"] .addtiles svg { color: #d4af37; }
+.avatar.kind { background: linear-gradient(135deg, #9b0a0a, #4d0202); color: #f3d27a; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.two > div { min-width: 0; }
+details.more { margin-top: 14px; }
+details.more summary { cursor: pointer; font-size: .92rem; color: var(--accent); min-height: 32px; }
+:root[data-theme="dark"] details.more summary { color: #e3bf4f; }
+.bankcard { display: grid; gap: 18px; padding: 18px; margin-top: 12px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, #9b0a0a, #3a0101); box-shadow: 0 10px 26px rgba(60,0,0,.35); }
+.bankcard > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.bankcard > div > span { font-size: .9rem; opacity: .95; }
+.bankcard code { font: 600 clamp(1rem, 5.2vw, 1.25rem)/1.3 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.bankcard small { display: block; opacity: .8; font-size: .78rem; }
+.bankcard i { font-style: normal; overflow-wrap: anywhere; }
+.expnote { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 14px 0 0; }
+.viewnotes { white-space: pre-wrap; overflow-wrap: anywhere; margin: 14px 2px 0; }
+code.peek { cursor: pointer; }
+#viewBody .qrbox { width: min(240px, 70vw); margin: 12px auto; }
+#viewBody .qrbox svg { display: block; width: 100%; border-radius: 16px; }
+
+/* share one login */
+.item .actions > button.act.icon { flex: 0 0 52px !important; }
+.item .actions > button.act.icon svg { margin: 0; }
+.item .actions > button.act.icon.live { color: var(--accent) !important; }
+:root[data-theme="dark"] .item .actions > button.act.icon.live { color: #e3bf4f !important; }
+.setrows { border: 1px solid var(--line); border-radius: 16px; padding: 2px 14px; margin: 12px 0; }
+.setrows label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; min-height: 52px; color: inherit; font-size: 1rem; }
+.setrows label.hidden { display: none; }
+.setrows label + label { border-top: 1px solid var(--line); }
+.setrows select { width: auto; border: none; background: transparent; text-align: right; padding: 8px 0; color: var(--muted); }
+.setrows select option { background: var(--card); color: var(--ink); }
+.sharebox { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 12px; }
+.sharebox small { color: var(--muted); }
+.sharebox code { background: var(--soft); border-radius: 12px; padding: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.sharebox code.bigcode { font-size: 1.6rem; text-align: center; letter-spacing: .14em; }
+
+#shareReady.over > :not(#shareState, #shareStop) { display: none; }
+.setrows select { background-color: transparent !important; }
+dialog .row.between > .row:last-child { margin-left: auto; }
+.item .actions > button.act { white-space: nowrap; }
+@media (max-width: 400px) { .item .actions > button.act { padding: 6px 4px; font-size: .82rem; } .item .actions > button.act.icon { flex-basis: 44px !important; } }

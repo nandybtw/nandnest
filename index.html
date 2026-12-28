@@ -121,7 +121,7 @@
       </div>
     </div>
     <div class="row" style="margin-top:12px">
-      <input class="grow" id="search" type="search" placeholder="Search your logins" autocomplete="off">
+      <input class="grow" id="search" type="search" placeholder="Search your nest" autocomplete="off">
       <button class="primary" id="addBtn" type="button">+ Add</button>
     </div>
     <div class="chips" id="chips"></div>
@@ -170,6 +170,129 @@
       </div>
     </div>
   </form>
+</dialog>
+
+<!-- + Add: what kind of thing -->
+<dialog id="addDlg">
+  <div class="card">
+    <h2>What do you want to save?</h2>
+    <div class="addtiles">
+      <button type="button" data-add="login" data-icon="key"><b>Login</b><small>Site or app</small></button>
+      <button type="button" data-add="card" data-icon="card"><b>Card</b><small>Debit or credit</small></button>
+      <button type="button" data-add="id" data-icon="idcard"><b>ID</b><small>PAN, passport, licence</small></button>
+      <button type="button" data-add="wifi" data-icon="wifi"><b>Wi-Fi</b><small>Network and password</small></button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Card, ID and Wi-Fi editor -->
+<dialog id="itemDlg">
+  <form id="itemForm" class="card" method="dialog" autocomplete="off">
+    <h2 id="itemTitle"></h2>
+    <label for="iSite" id="iSiteLbl"></label>
+    <input id="iSite" required list="iNames" autocomplete="off">
+    <datalist id="iNames"></datalist>
+    <div data-for="card">
+      <label for="iNum">Card number</label>
+      <input id="iNum" inputmode="numeric" autocomplete="off" maxlength="23" placeholder="1234 5678 9012 3456">
+      <div class="muted small-note hidden" id="iNumHint">That number doesn't look right. Check it against your card.</div>
+      <div class="two">
+        <div><label for="iExp">Expires</label><input id="iExp" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="MM/YY"></div>
+        <div><label for="iKind">Type</label><select id="iKind"><option>Debit</option><option>Credit</option><option>Prepaid</option></select></div>
+      </div>
+      <label for="iName">Name on the card</label>
+      <input id="iName" autocomplete="off" autocapitalize="characters">
+      <details class="more" id="iMore">
+        <summary>Add CVV or PIN (optional)</summary>
+        <p class="muted small-note">Safer to leave these out, and keep the PIN in your head.</p>
+        <div class="two">
+          <div><label for="iCvv">CVV</label><input id="iCvv" inputmode="numeric" autocomplete="off" maxlength="4"></div>
+          <div><label for="iPin">PIN</label><input id="iPin" inputmode="numeric" autocomplete="off" maxlength="8"></div>
+        </div>
+      </details>
+    </div>
+    <div data-for="id">
+      <label for="iIdNum">Number</label>
+      <input id="iIdNum" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label for="iIdName">Name on it (optional)</label>
+      <input id="iIdName" autocomplete="off">
+      <label for="iIdExp">Expires (optional)</label>
+      <input id="iIdExp" type="date">
+    </div>
+    <div data-for="wifi">
+      <label for="iSsid">Network name</label>
+      <input id="iSsid" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Exactly as your phone shows it">
+      <label for="iSec">Security</label>
+      <select id="iSec"><option value="WPA">Password (WPA2 or WPA3)</option><option value="WEP">Old password type (WEP)</option><option value="nopass">No password</option></select>
+      <div id="iKeyBox">
+        <label for="iKey">Wi-Fi password</label>
+        <div class="row"><input class="grow" id="iKey" type="password" autocomplete="off"><button type="button" class="small" id="iKeyShow">Show</button></div>
+      </div>
+      <label class="check" style="margin-top:14px"><input type="checkbox" id="iHidden"> This network is hidden</label>
+    </div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="iFav"> ★ Favourite (shows at the top)</label>
+    <label for="iNotes">Notes</label>
+    <textarea id="iNotes"></textarea>
+    <div class="error" id="itemErr"></div>
+    <div class="row between" style="margin-top:16px">
+      <button type="button" class="danger" id="itemDelete">Delete</button>
+      <div class="row"><button type="button" id="itemCancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+    </div>
+  </form>
+</dialog>
+
+<!-- A saved card, ID or Wi-Fi network -->
+<dialog id="viewDlg">
+  <div class="card">
+    <h2 id="viewTitle"></h2>
+    <div id="viewBody"></div>
+  </div>
+</dialog>
+
+<!-- Share one login -->
+<dialog id="shareDlg">
+  <div class="card">
+    <h2 id="shareTitle"></h2>
+    <div id="shareAsk">
+      <div class="binrow fixwho" id="shareWho"></div>
+      <div class="setrows">
+        <label>Works for <select id="shareTime"><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">7 days</option></select></label>
+        <label>Can be opened <select id="shareOpens"><option value="1">1 time</option><option value="3">3 times</option><option value="5">5 times</option></select></label>
+        <label id="shareTotpRow">Include 2FA codes <select id="shareTotp"><option value="">No</option><option value="1">Yes</option></select></label>
+      </div>
+      <p class="muted small-note">The link opens in any browser, so they don't need NandNest. Nobody else can read it, not even our server.</p>
+      <p class="muted small-note">They'll know this password from then on. To take it back later, change the password.</p>
+      <div class="error" id="shareErr"></div>
+      <button type="button" class="primary" id="shareGo" style="width:100%">Make a link</button>
+    </div>
+    <div id="shareReady" class="hidden">
+      <p class="muted">Send the link in one app and the code in another. Someone who sees only one of them gets nothing.</p>
+      <div class="sharebox"><small>1. The link</small><code id="shareUrl"></code><button type="button" class="primary" id="shareSend"></button></div>
+      <div class="sharebox"><small>2. The code, say it on a call or SMS</small><code id="shareCode" class="bigcode"></code></div>
+      <p class="muted" id="shareState" role="status"></p>
+      <button type="button" class="danger" id="shareStop" style="width:100%">Cancel this link</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Someone shared a login with me -->
+<dialog id="gotDlg">
+  <div class="card">
+    <h2>A login was shared with you</h2>
+    <form id="gotForm" autocomplete="off">
+      <p class="muted">Type the 6-digit code you got from the person who sent this link.</p>
+      <input id="gotCode" class="codein" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" aria-label="6-digit code">
+      <div class="error" id="gotErr"></div>
+      <button type="submit" class="primary" id="gotGo" style="width:100%">Open it</button>
+    </form>
+    <div id="gotBox" class="hidden">
+      <div class="binrow fixwho" id="gotWho"></div>
+      <div id="gotRows"></div>
+      <p class="muted" id="gotNote"></p>
+      <button type="button" class="primary" id="gotSave" style="width:100%">Save it in my own NandNest</button>
+      <p class="muted small-note hidden" id="gotApp">Already use the NandNest app or Chrome extension? Copy these in there instead.</p>
+    </div>
+  </div>
 </dialog>
 
 <!-- Generator -->
@@ -532,7 +655,7 @@
 <!-- Secret mini game: Nest Defender -->
 <dialog id="gameDlg">
   <div class="card gamecard">
-    <div class="row between"><span class="gamehead"><b>Nest Defender</b><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span></span><span class="row" style="gap:10px;flex-wrap:nowrap"><span class="glives" id="gLives" role="img" aria-label="4 lives left" title="Lives"></span><button type="button" class="small gmute" id="gMute" aria-label="Sound on">🔊</button></span></div>
+    <div class="row between"><span class="gamehead"><b>Nest Defender</b><span class="gamescore"><span id="gScore">0</span> · Best <span id="gBest">0</span></span></span><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="glives" id="gLives" role="img" aria-label="4 lives left" title="Lives"></span><button type="button" class="small gmute hidden" id="gPause" aria-label="Pause" title="Pause (P)"></button><button type="button" class="small gmute" id="gMute" aria-label="Sound on">🔊</button></span></div>
     <canvas id="gCanvas" width="340" height="460"></canvas>
     <p class="funline center-t" id="gMsg"></p>
     <button type="button" id="gameClose" style="width:100%">Back to the nest</button>

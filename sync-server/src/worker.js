@@ -4,11 +4,16 @@
 // (AES-256-GCM, key from PBKDF2). The server can't read them. There are no user accounts:
 //  - each synced vault lives at a random id, and only devices that know its random secret can read or change it;
 //  - "Link a new device" codes are short-lived (2 minutes), single-use, and carry a payload that is itself
-//    encrypted with the vault key, so a code alone is useless without the vault password.
+//    encrypted with the vault key, so a code alone is useless without the vault password;
+//  - a shared login is encrypted with a key that is only in the link (after the #, which browsers never send),
+//    needs a separate 6-digit code, and is deleted after it's opened or when its time is up.
 import { DurableObject } from "cloudflare:workers";
 
 const MAX_BLOB = 1_500_000;      // characters of encrypted JSON (a vault with thousands of logins is ~1 MB)
 const MAX_PAIR = 4_000;
+const MAX_SHARE = 12_000;           // one encrypted login
+const SHARE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const SHARE_TRIES = 5;             // wrong codes before a shared login is thrown away
 const PAIR_TTL_MS = 2 * 60 * 1000;
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/O, 1/I
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;      // 16 random bytes, base64url
@@ -104,6 +109,30 @@ export default {
         return json({ error: "method" }, 405);
       }
 
+      // One shared login. The person sharing it holds "own" (to watch or cancel it). The person opening it sends a proof
+      // made from the link's key and the code, so neither the link nor the code alone gets anything out.
+      if (parts[1] === "share" && parts.length === 3) {
+        const id = parts[2];
+        if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
+        const secret = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+        if (!SECRET_RE.test(secret)) return json({ error: "auth" }, 401);
+        const stub = env.PAIR.get(env.PAIR.idFromName("share:" + id));
+        const hash = await sha256hex(secret);
+        if (req.method === "GET") return json(...await stub.shareStatus(hash));
+        if (req.method === "DELETE") return json(...await stub.shareCancel(hash));
+        if (await over(env.LIMIT_NEW, "share:" + ip)) return slow();
+        if (req.method === "POST") return json(...await stub.shareTake(hash));
+        if (req.method === "PUT") {
+          const body = await readBody(req, MAX_SHARE);
+          if (body === null) return json({ error: "too big" }, 413);
+          let p; try { p = JSON.parse(body); } catch { return json({ error: "bad json" }, 400); }
+          if (typeof p?.blob !== "string" || !p.blob || !SECRET_RE.test(p.proof || "") || !Number.isInteger(p.opens) || p.opens < 1 || p.opens > 5
+            || !Number.isInteger(p.ttl) || p.ttl < 60 || p.ttl * 1000 > SHARE_MAX_MS) return json({ error: "bad request" }, 400);
+          return json(...await stub.sharePut(hash, await sha256hex(p.proof), p.blob, p.opens, p.ttl * 1000));
+        }
+        return json({ error: "method" }, 405);
+      }
+
       if (parts[1] === "pair" && parts.length === 2 && req.method === "POST") {
         if (await over(env.LIMIT_NEW, "pair:" + ip)) return slow();
         const body = await readBody(req, MAX_PAIR);
@@ -135,6 +164,7 @@ export default {
 // One Durable Object per synced vault: strongly consistent, so two devices can't overwrite each other.
 // A write must name the revision it was based on; if another device wrote first the device gets 409,
 // downloads the newer copy, merges and tries again.
+// blockConcurrencyWhile: checking and changing happen in one go, so two requests at the same moment can't both pass the check.
 export class Vault extends DurableObject {
   async read(hash) {
     const s = this.ctx.storage;
@@ -145,15 +175,17 @@ export class Vault extends DurableObject {
     return [{ rev: (await s.get("rev")) || 0, blob: JSON.parse((await s.get("blob")) || "null") }, 200];
   }
   async write(hash, blobStr, rev) {
-    if (blobStr.length > MAX_BLOB) return [{ error: "too big" }, 413];
-    const s = this.ctx.storage;
-    const owner = await s.get("hash");
-    if (owner && !sameStr(owner, hash)) return [{ error: "auth" }, 403];
-    if (owner && await s.get("gone")) return [{ error: "gone" }, 410];
-    const cur = owner ? (await s.get("rev")) || 0 : 0;
-    if (rev !== cur) return [{ error: "conflict", rev: cur }, 409];
-    await s.put({ hash, rev: cur + 1, blob: blobStr, updated: Date.now() });
-    return [{ rev: cur + 1 }, 200];
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (blobStr.length > MAX_BLOB) return [{ error: "too big" }, 413];
+      const s = this.ctx.storage;
+      const owner = await s.get("hash");
+      if (owner && !sameStr(owner, hash)) return [{ error: "auth" }, 403];
+      if (owner && await s.get("gone")) return [{ error: "gone" }, 410];
+      const cur = owner ? (await s.get("rev")) || 0 : 0;
+      if (rev !== cur) return [{ error: "conflict", rev: cur }, 409];
+      await s.put({ hash, rev: cur + 1, blob: blobStr, updated: Date.now() });
+      return [{ rev: cur + 1 }, 200];
+    });
   }
   async wipe(hash) {
     const s = this.ctx.storage;
@@ -182,18 +214,62 @@ export class Vault extends DurableObject {
 // One tiny Durable Object per link code. It forgets the payload after it's read once or after 2 minutes.
 export class Pair extends DurableObject {
   async put(payload, ttl) {
-    const s = this.ctx.storage;
-    const exp = await s.get("exp");
-    if (exp && exp > Date.now()) return false; // code already in use
-    await s.put({ payload, exp: Date.now() + ttl });
-    await s.setAlarm(Date.now() + ttl);
-    return true;
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const s = this.ctx.storage;
+      const exp = await s.get("exp");
+      if (exp && exp > Date.now()) return false; // code already in use
+      await s.put({ payload, exp: Date.now() + ttl });
+      await s.setAlarm(Date.now() + ttl);
+      return true;
+    });
   }
   async take() {
-    const s = this.ctx.storage;
-    const [payload, exp] = [await s.get("payload"), await s.get("exp")];
-    await s.deleteAll();
-    return payload && exp > Date.now() ? payload : null;
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const s = this.ctx.storage;
+      const [payload, exp] = [await s.get("payload"), await s.get("exp")];
+      await s.deleteAll();
+      return payload && exp > Date.now() ? payload : null;
+    });
+  }
+  // Used by the objects named "share:<id>" only: one encrypted login, gone after its last opening or when its time is up.
+  async sharePut(own, proof, blob, opens, ttl) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const s = this.ctx.storage;
+      if (await s.get("own")) return [{ error: "conflict" }, 409];
+      const exp = Date.now() + ttl;
+      await s.put({ own, proof, blob, left: opens, tries: 0, opened: 0, exp });
+      await s.setAlarm(exp);
+      return [{ exp }, 200];
+    });
+  }
+  async shareTake(proof) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const s = this.ctx.storage, m = await s.get(["proof", "blob", "left", "tries", "opened", "exp"]);
+      if (!m.get("blob") || m.get("exp") <= Date.now()) return [{ error: "not found" }, 404];
+      if (!sameStr(m.get("proof"), proof)) {
+        const tries = m.get("tries") + 1;
+        await s.put("tries", tries);
+        if (tries >= SHARE_TRIES) await s.delete("blob");
+        return [{ wrong: true, left: SHARE_TRIES - tries }, 200];
+      }
+      const left = m.get("left") - 1;
+      await s.put({ left, tries: 0, opened: m.get("opened") + 1 });
+      if (left <= 0) await s.delete("blob");
+      return [{ blob: m.get("blob"), left }, 200];
+    });
+  }
+  async shareStatus(own) {
+    const m = await this.ctx.storage.get(["own", "blob", "left", "tries", "opened", "exp"]);
+    if (!m.get("own") || m.get("exp") <= Date.now()) return [{ error: "not found" }, 404];
+    if (!sameStr(m.get("own"), own)) return [{ error: "auth" }, 403];
+    return [{ live: !!m.get("blob"), left: m.get("left"), opened: m.get("opened"), blocked: m.get("tries") >= SHARE_TRIES, exp: m.get("exp") }, 200];
+  }
+  async shareCancel(own) {
+    const s = this.ctx.storage, owner = await s.get("own");
+    if (!owner) return [{ ok: true }, 200];
+    if (!sameStr(owner, own)) return [{ error: "auth" }, 403];
+    await s.deleteAlarm(); await s.deleteAll();
+    return [{ ok: true }, 200];
   }
   async alarm() { await this.ctx.storage.deleteAll(); }
 }

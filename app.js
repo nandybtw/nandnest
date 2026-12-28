@@ -176,6 +176,7 @@ async function openVault() {
   if (pkAsk) return pkShow(); // a website or app is waiting for a passkey: only that question, not the whole vault
   if (expireBin(session.data)) persist();
   try { localStorage.removeItem(LOST_NOTE_KEY); } catch {} $("lostNote").classList.add("hidden");
+  if (sharedWaiting) { session.data.entries.push(sharedWaiting); sharedWaiting = null; await persist(); setTimeout(() => toast("The shared login is saved"), 900); }
   show("vaultView"); render(); bumpLock(); haptic(20); scheduleNestBubble(); window.startGameFlip?.();
   if (!IS_EXT) setTimeout(loadVaultPwTools, 2500); // ready for the health check
   if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
@@ -188,6 +189,10 @@ $("lockBtn").onclick = () => { lock(); toast(pick(LOCK_LINES)); };
 
 // ---------- icons (static SVG, no user data) ----------
 const ICON = {
+  card: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg>',
+  idcard: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.7" cy="10.8" r="1.9"/><path d="M5.8 16c.4-1.7 1.5-2.5 2.9-2.5s2.5.8 2.9 2.5M14.5 10H18M14.5 14H18"/></svg>',
+  wifi: '<svg viewBox="0 0 24 24"><path d="M2.5 9.5a14 14 0 0 1 19 0M5.7 13a9.3 9.3 0 0 1 12.6 0M8.9 16.3a4.6 4.6 0 0 1 6.2 0M12 19.5h.01"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 3.5l4 4M6 11.5H5v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8h-1"/></svg>',
   nest: '<svg viewBox="0 0 24 24"><path d="M3 13h18a9 7.5 0 0 1-18 0z"/><path d="M8 13c0-4 1.6-7 4-7s4 3 4 7"/></svg>',
   help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8M12 17.2h.01"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
@@ -361,11 +366,14 @@ function renderChips() {
   const chips = $("chips"); chips.innerHTML = "";
   const list = folders();
   const hasFav = session.data.entries.some(x => x.fav);
-  if (!list.length && !hasFav) { chips.classList.add("hidden"); if (filter !== "all") filter = "all"; return; }
+  const kinds = Object.keys(KINDS).filter(k => session.data.entries.some(x => x.type === k));
+  if (filter.startsWith("type:") && !kinds.includes(filter.slice(5))) filter = "all";
+  if (!list.length && !hasFav && !kinds.length) { chips.classList.add("hidden"); if (filter !== "all") filter = "all"; return; }
   chips.classList.remove("hidden");
-  if (filter !== "all" && filter !== "fav" && !list.includes(filter)) filter = "all";
+  if (filter !== "all" && filter !== "fav" && !filter.startsWith("type:") && !list.includes(filter)) filter = "all";
   const chip = (label, value) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = filter === value ? "on" : ""; b.onclick = () => { filter = value; render(); }; chips.appendChild(b); };
   chip("All", "all"); if (hasFav) chip("★ Favourites", "fav");
+  for (const k of kinds) chip(KINDS[k].chip, "type:" + k);
   for (const f of list) chip(f, f);
 }
 // A light line for empty screens, picked once per visit so it doesn't flicker while typing.
@@ -440,6 +448,7 @@ function safetyNudges() {
     n.querySelector("span").textContent = newDevices.map(id => session.data.devices?.[id]?.name || "A device").join(", ") + " can now open your vault."; out.push(n);
   }
   if (droppedNote) out.push(nudgeCard("<p><strong>Sync was turned off here</strong> from another of your devices. Your logins are still on this one. To sync again, link it from that device.</p>", [["OK", "", () => { droppedNote = false; render(); }]]));
+  out.push(...expiryNudges());
   if (updateReady && !updateHidden) out.push(nudgeCard("<p><strong>A new version of NandNest is ready.</strong> Updates keep your logins safe.</p>",
     [["Get it", "primary", () => { if (IS_EXT) chrome.tabs.create({ url: EXT_URL }); else location.href = APK_URL; }], ["Later", "", () => { updateHidden = true; render(); }]]));
   if (weakVaultPw && !weakHidden) out.push(nudgeCard("<p><strong>Your vault password is easy to guess.</strong> It protects everything else, so pick a stronger one.</p>",
@@ -452,8 +461,8 @@ function render() {
   const q = $("search").value.trim().toLowerCase();
   const here = (x) => currentHost && matchKind(x, currentHost, currentProto) ? 1 : 0;
   const entries = session.data.entries
-    .filter(x => filter === "all" || (filter === "fav" ? x.fav : (x.folder || "").trim() === filter))
-    .filter(x => !q || [x.site, x.url, x.user, x.notes, x.folder].some(f => (f || "").toLowerCase().includes(q)))
+    .filter(x => filter === "all" || (filter === "fav" ? x.fav : filter.startsWith("type:") ? x.type === filter.slice(5) : (x.folder || "").trim() === filter))
+    .filter(x => !q || [x.site, x.url, x.user, x.notes, x.folder, x.ssid, x.name, x.type && KINDS[x.type]?.chip, x.kind].some(f => (f || "").toLowerCase().includes(q)))
     .sort((a, b) => here(b) - here(a) || (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || recent(b) - recent(a) || a.site.localeCompare(b.site, undefined, { sensitivity: "base" }));
   const list = $("list"); list.innerHTML = "";
   if (entries.length && !q && filter === "all") { const l = document.createElement("p"); l.className = "listline funline"; l.textContent = LIST_LINE; list.appendChild(l); }
@@ -472,11 +481,12 @@ function render() {
     [["Save one now", "primary", () => $("exportBtn").click()], ["Later", "", () => { backupNudgeHidden = true; session.data.backupSnooze = new Date(Date.now() + 7 * DAY).toISOString(); saveLocal(); render(); }]])));
   if (!entries.length) {
     const e = document.createElement("div"); e.className = "empty";
-    if (session.data.entries.length) { e.innerHTML = '<strong></strong><span class="funline"></span>'; e.querySelector("strong").textContent = "No logins match"; e.querySelector("span").textContent = EMPTY_SEARCH; }
+    if (session.data.entries.length) { e.innerHTML = '<strong></strong><span class="funline"></span>'; e.querySelector("strong").textContent = "Nothing matches"; e.querySelector("span").textContent = EMPTY_SEARCH; }
     else { e.innerHTML = '<img src="icon.svg" alt=""><strong>Your nest is empty</strong><em class="funline"></em><span></span>'; e.querySelector("em").textContent = EMPTY_JOKE; e.querySelector("span").textContent = "Tap + Add to save your first login, or bring them over from Chrome in the menu."; }
     list.appendChild(e); return;
   }
   for (const x of entries) {
+    if (KINDS[x.type]) { list.appendChild(itemCard(x)); continue; }
     const el = document.createElement("div"); el.className = "item";
     const head = document.createElement("div"); head.className = "head";
     const av = document.createElement("div"); av.className = "avatar"; av.textContent = (x.site.trim()[0] || "?").toUpperCase(); av.style.background = avatarColor(x.site);
@@ -504,9 +514,11 @@ function render() {
     const act = document.createElement("div"); act.className = "actions";
     const btn = (label, icon, fn, cls = "", short) => { const b = document.createElement("button"); b.type = "button"; b.className = "small act " + cls; iconButton(b, icon, label, short); b.onclick = fn; act.appendChild(b); return b; };
     if (here(x) && x.pw) btn("Fill on this site", "fill", () => extFill(x), "primary", "Fill");
-    if (x.user) btn("Copy username", "user", () => { markUsed(x); copy(x.user, "Username copied"); });
-    if (x.pw) btn("Copy password", "key", () => { markUsed(x); copy(x.pw, copiedMsg(), true); }, here(x) ? "" : "primary");
-    if (x.totp) btn("Copy 2FA code", "code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true), "", "Copy 2FA");
+    const tight = x.totp || (here(x) && x.pw); // four buttons in the row: shorter words
+    if (x.user) btn("Copy username", "user", () => { markUsed(x); copy(x.user, "Username copied"); }, "", tight ? "Username" : "");
+    if (x.pw) btn("Copy password", "key", () => { markUsed(x); copy(x.pw, copiedMsg(), true); }, here(x) ? "" : "primary", tight ? "Password" : "");
+    if (x.totp) btn("Copy 2FA code", "code", async () => copy((await totpNow(x.totp)).code, "2FA code copied", true), "", "2FA");
+    if (x.pw) btn("Share this login", "share", () => openShareDlg(x.id), "icon" + (shareLive(x) ? " live" : ""));
 
     el.appendChild(act); list.appendChild(swipeable(el, x));
   }
@@ -572,8 +584,9 @@ async function copy(text, msg, sensitive = false) {
 
 // ---------- editor ----------
 function openEditor(id) {
+  const typed = id && session.data.entries.find(e => e.id === id)?.type; if (KINDS[typed]) return openItem(typed, id);
   editingId = id || null;
-  const x = id ? session.data.entries.find(e => e.id === id) : { site: "", url: "", user: "", pw: "", notes: "", folder: filter !== "all" && filter !== "fav" ? filter : "", fav: filter === "fav" };
+  const x = id ? session.data.entries.find(e => e.id === id) : { site: "", url: "", user: "", pw: "", notes: "", folder: folders().includes(filter) ? filter : "", fav: filter === "fav" };
   $("entryTitle").textContent = id ? "Edit login" : "Add login";
   $("fSite").value = x.site; $("fUrl").value = x.url || ""; $("fUser").value = x.user; $("fPw").value = x.pw; $("fNotes").value = x.notes || "";
   $("fFolder").value = x.folder || ""; $("fTotp").value = x.totp || ""; $("fFav").checked = !!x.fav; $("entryErr").textContent = "";
@@ -601,7 +614,7 @@ function paintPasskeys() {
     row.append(t, rb); return row;
   }));
 }
-$("addBtn").onclick = () => openEditor(null);
+$("addBtn").onclick = () => filter.startsWith("type:") ? openItem(filter.slice(5), null) : $("addDlg").showModal();
 $("entryCancel").onclick = () => $("entryDlg").close();
 $("fPw").addEventListener("input", e => paintStrength($("fStrength"), e.target.value));
 $("fPwShow").onclick = () => { const p = $("fPw"); p.type = p.type === "password" ? "text" : "password"; $("fPwShow").textContent = p.type === "password" ? "Show" : "Hide"; };
@@ -625,6 +638,271 @@ $("entryForm").addEventListener("submit", async (e) => {
 $("entryDelete").onclick = async () => {
   const id = editingId; $("entryDlg").close(); askDelete(id);
 };
+
+// ---------- cards, IDs and Wi-Fi ----------
+// They live in the same encrypted list as logins (so sync, backups and the recycle bin just work) with a "type" and their
+// own fields. They never use user, pw or url, so autofill, the health check and the leak check pass them by.
+const KINDS = {
+  card: { chip: "Cards", icon: "card", add: "Add a card", edit: "Edit card", label: "Bank or card name", hint: "e.g. My bank, travel card", names: [] },
+  id: { chip: "IDs", icon: "idcard", add: "Add an ID", edit: "Edit ID", label: "What is it?", hint: "e.g. Passport", names: ["PAN card", "Aadhaar", "Passport", "Driving licence", "Voter ID", "Student ID", "Insurance"] },
+  wifi: { chip: "Wi-Fi", icon: "wifi", add: "Add Wi-Fi", edit: "Edit Wi-Fi", label: "Name it", hint: "e.g. Home Wi-Fi", names: ["Home Wi-Fi", "Office Wi-Fi", "Phone hotspot"] },
+};
+// "3 logins", or "5 items" when there is more than logins.
+const countOf = (list) => { const w = list.some(x => x.type) ? "item" : "login"; return `${list.length} ${w}${list.length === 1 ? "" : "s"}`; };
+const last4 = (n) => { n = String(n || "").replace(/\s/g, ""); return n.length > 5 ? "•••• " + n.slice(-4) : n ? "••••" : ""; };
+const groups = (n) => /^3[47]/.test(n) ? n.replace(/^(.{4})(.{1,6})?(.{1,5})?.*$/, (_, a, b, c) => [a, b, c].filter(Boolean).join(" ")) : n.replace(/(.{4})(?=.)/g, "$1 "); // Amex is 4-6-5
+const cardOk = (n) => { let s = 0; [...n].reverse().forEach((c, i) => { let d = +c; if (i % 2) { d *= 2; if (d > 9) d -= 9; } s += d; }); return n.length >= 12 && n.length <= 19 && s % 10 === 0; };
+function mainSecret(x) {
+  if (x.type === "card") return { value: x.num, what: "card number", msg: () => "Card number copied" };
+  if (x.type === "id") return { value: x.num, what: "number", msg: () => x.site + " number copied" };
+  if (x.type === "wifi") return { value: x.key, what: "password", msg: () => "Wi-Fi password copied" };
+  return { value: x.pw, what: "password", msg: copiedMsg };
+}
+// The day it stops working: cards at the end of their month, IDs on their date.
+function expiresOn(x) {
+  if (x.type === "card") { const m = /^(\d\d)\/(\d\d)$/.exec(x.exp || ""); return m ? new Date(2000 + +m[2], +m[1], 1).getTime() - 1 : null; }
+  if (x.type === "id") { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(x.exp || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59).getTime() : null; }
+  return null;
+}
+const EXP_WARN = { card: 31, id: 90 }; // days: renewing an ID takes longer
+function expiryText(x) {
+  const t = expiresOn(x); if (!t) return "";
+  const days = Math.ceil((t - Date.now()) / DAY), thing = x.type === "card" ? "This card" : "This ID";
+  if (days <= 0) return `⏰ ${thing} has expired.`;
+  const months = Math.floor(days / 30.44), when = days < 61 ? `${days} day${days === 1 ? "" : "s"}` : months < 36 ? `${months} months` : `${Math.floor(months / 12)} years`;
+  return `⏰ ${thing} expires in ${when}.` + (days > EXP_WARN[x.type] ? ` We'll remind you ${x.type === "card" ? "a month" : "3 months"} before.` : " Time to get a new one.");
+}
+const expHidden = new Set();
+function expiryNudges() {
+  return session.data.entries.filter(x => EXP_WARN[x.type] && !expHidden.has(x.id)).map(x => [x, expiresOn(x)])
+    .filter(([x, t]) => t && t - Date.now() < EXP_WARN[x.type] * DAY && Date.now() - t < 60 * DAY)
+    .map(([x, t]) => {
+      const days = Math.ceil((t - Date.now()) / DAY);
+      const n = nudgeCard("<p><strong></strong> <span></span></p>", [["Show me", "primary", () => openItemView(x.id)], ["Later", "", () => { expHidden.add(x.id); render(); }]]);
+      n.querySelector("strong").textContent = `${x.site} ${days > 0 ? `expires in ${days} day${days === 1 ? "" : "s"}` : "has expired"}.`;
+      n.querySelector("span").textContent = "Got the new one? Update it here."; return n;
+    });
+}
+function itemCard(x) { // its row in the list
+  const k = KINDS[x.type], el = document.createElement("div"); el.className = "item typed";
+  const head = document.createElement("div"); head.className = "head";
+  const av = document.createElement("div"); av.className = "avatar kind"; av.innerHTML = ICON[k.icon];
+  const info = document.createElement("div"); info.style.flex = "1"; info.style.minWidth = "0";
+  const site = document.createElement("div"); site.className = "site"; site.textContent = x.site;
+  const sub = document.createElement("div"); sub.className = "user";
+  sub.textContent = x.type === "wifi" ? x.ssid : [last4(x.num), x.type === "card" ? x.kind : x.name].filter(Boolean).join(" · ");
+  info.append(site, sub);
+  const ed = document.createElement("button"); ed.type = "button"; ed.className = "small act icon"; iconButton(ed, "edit", "Edit"); ed.onclick = () => openItem(x.type, x.id);
+  const star = document.createElement("button"); star.type = "button"; star.className = "star" + (x.fav ? " on" : ""); star.textContent = x.fav ? "★" : "☆"; star.title = x.fav ? "Remove from favourites" : "Add to favourites"; star.setAttribute("aria-label", star.title);
+  star.onclick = async () => { haptic(x.fav ? 8 : 18); x.fav = !x.fav; x.updated = new Date().toISOString(); await persist(); render(); };
+  head.append(av, info, ed, star);
+  const act = document.createElement("div"); act.className = "actions";
+  const btn = (label, icon, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.className = "small act " + cls; iconButton(b, icon, label); b.onclick = fn; act.appendChild(b); };
+  const m = mainSecret(x);
+  btn(x.type === "wifi" ? "Show QR code" : x.type === "card" ? "See card" : "See ID", x.type === "wifi" ? "wifi" : "eye", () => { markUsed(x); openItemView(x.id); });
+  if (m.value) btn(x.type === "wifi" ? "Copy password" : "Copy number", "key", () => { markUsed(x); copy(m.value, m.msg(), true); }, "primary");
+  el.append(head, act); return swipeable(el, x);
+}
+// One line with a small label, the value and a Copy button. Secrets start hidden; tap them to look.
+function valueRow(label, value, { secret = false, sensitive = secret, msg = label + " copied" } = {}) {
+  const row = document.createElement("div"); row.className = "fixpw";
+  const box = document.createElement("div"), sm = document.createElement("small"), c = document.createElement("code");
+  sm.textContent = label; c.textContent = secret ? "••••••••" : value; box.append(sm, c); row.append(box);
+  if (secret) { c.className = "peek"; c.tabIndex = 0; c.setAttribute("role", "button"); c.setAttribute("aria-label", "Show or hide " + label.toLowerCase());
+    const flip = () => { c.textContent = c.textContent === "••••••••" ? value : "••••••••"; }; c.onclick = flip; c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } }; }
+  const b = document.createElement("button"); b.type = "button"; b.className = "small"; b.textContent = "Copy"; b.setAttribute("aria-label", "Copy " + label.toLowerCase()); b.onclick = () => copy(value, msg, sensitive); row.append(b);
+  return row;
+}
+const wifiText = (x) => { const e = (s) => String(s || "").replace(/([\\;,:"])/g, "\\$1"); return `WIFI:T:${x.sec || "WPA"};S:${e(x.ssid)};${x.sec === "nopass" ? "" : `P:${e(x.key)};`}${x.hidden ? "H:true;" : ""};`; };
+function openItemView(id) {
+  const x = session.data.entries.find(e => e.id === id); if (!x) return;
+  const body = $("viewBody"), p = (cls, t) => { const n = document.createElement("p"); n.className = cls; n.textContent = t; return n; };
+  $("viewTitle").textContent = x.site; body.replaceChildren();
+  if (x.type === "wifi") {
+    const q = document.createElement("div"); q.className = "qrbox"; body.append(q);
+    try { drawQr(wifiText(x), q); body.append(p("muted center-t", "Guests scan this with their camera and they're online. No spelling out the password.")); } catch { q.remove(); }
+    body.append(valueRow("Network", x.ssid)); if (x.key) body.append(valueRow("Password", x.key, { secret: true, msg: "Wi-Fi password copied" }));
+  } else if (x.type === "card") {
+    const c = document.createElement("div"); c.className = "bankcard";
+    c.innerHTML = '<div><b></b><span></span></div><code></code><div><span><small>Name</small><i></i></span><span><small>Expires</small><i></i></span></div>';
+    c.querySelector("b").textContent = x.site; c.querySelector("div span").textContent = x.kind || "";
+    const [nm, ex] = c.querySelectorAll("i"); nm.textContent = x.name || "–"; ex.textContent = x.exp || "–";
+    const num = c.querySelector("code"), hide = () => "•••• •••• •••• " + String(x.num || "").slice(-4); num.textContent = hide();
+    const copyB = document.createElement("button"); copyB.type = "button"; copyB.className = "primary"; copyB.textContent = "Copy card number"; copyB.onclick = () => copy(x.num, "Card number copied", true);
+    const showB = document.createElement("button"); showB.type = "button"; showB.textContent = "Show full card";
+    const extra = document.createElement("div"); extra.className = "hidden";
+    if (x.cvv) extra.append(valueRow("CVV", x.cvv, { sensitive: true })); if (x.pin) extra.append(valueRow("PIN", x.pin, { secret: true }));
+    showB.onclick = () => { const open = extra.classList.toggle("hidden"); num.textContent = open ? hide() : groups(x.num || ""); showB.textContent = open ? "Show full card" : "Hide it again"; };
+    const col = document.createElement("div"); col.className = "synccol"; col.append(copyB, showB); body.append(c, col, extra);
+    if (!x.cvv && !x.pin) body.append(p("muted small-note", "CVV and PIN aren't saved unless you add them. We'd suggest you keep the PIN in your head."));
+  } else {
+    body.append(valueRow("Number", x.num, { secret: true, msg: x.site + " number copied" })); if (x.name) body.append(valueRow("Name", x.name));
+    if (x.exp) body.append(valueRow("Expires", new Date(expiresOn(x)).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" })));
+  }
+  const ex = expiryText(x); if (ex) body.append(p("expnote", ex));
+  if (x.notes) body.append(p("viewnotes", x.notes));
+  $("viewDlg").showModal();
+}
+$("viewDlg").addEventListener("close", () => $("viewBody").replaceChildren());
+let itemType = null;
+function openItem(type, id) {
+  editingId = id || null; itemType = type;
+  const k = KINDS[type], x = (id && session.data.entries.find(e => e.id === id)) || {};
+  $("itemForm").reset(); $("itemErr").textContent = ""; $("iNumHint").classList.add("hidden"); $("iMore").open = !!(x.cvv || x.pin);
+  $("itemTitle").textContent = id ? k.edit : k.add; $("iSiteLbl").textContent = k.label; $("iSite").placeholder = k.hint;
+  $("iNames").replaceChildren(...k.names.map(n => { const o = document.createElement("option"); o.value = n; return o; }));
+  $("itemForm").querySelectorAll("[data-for]").forEach(d => d.classList.toggle("hidden", d.dataset.for !== type));
+  $("iSite").value = x.site || ""; $("iFav").checked = !!x.fav; $("iNotes").value = x.notes || "";
+  if (type === "card") { $("iNum").value = groups(x.num || ""); $("iExp").value = x.exp || ""; $("iKind").value = x.kind || "Debit"; $("iName").value = x.name || ""; $("iCvv").value = x.cvv || ""; $("iPin").value = x.pin || ""; }
+  if (type === "id") { $("iIdNum").value = x.num || ""; $("iIdName").value = x.name || ""; $("iIdExp").value = x.exp || ""; }
+  if (type === "wifi") { $("iSsid").value = x.ssid || ""; $("iSec").value = x.sec || "WPA"; $("iKey").value = x.key || ""; $("iHidden").checked = !!x.hidden; $("iKey").type = "password"; $("iKeyShow").textContent = "Show"; $("iSec").onchange(); }
+  $("itemDelete").classList.toggle("hidden", !id);
+  $("itemDlg").showModal(); $("iSite").focus();
+}
+const onlyDigits = (el) => el.addEventListener("input", () => { el.value = el.value.replace(/\D/g, ""); }); onlyDigits($("iCvv")); onlyDigits($("iPin"));
+$("iNum").addEventListener("input", () => { const el = $("iNum"), atEnd = el.selectionStart === el.value.length, n = el.value.replace(/\D/g, "").slice(0, 19); if (atEnd) el.value = groups(n); $("iNumHint").classList.add("hidden"); });
+$("iNum").addEventListener("blur", () => { const n = $("iNum").value.replace(/\D/g, ""); $("iNum").value = groups(n); $("iNumHint").classList.toggle("hidden", !n || cardOk(n)); });
+$("iExp").addEventListener("input", (e) => { let v = $("iExp").value.replace(/\D/g, "").slice(0, 4); if (/^[2-9]/.test(v)) v = "0" + v; $("iExp").value = v.length > 2 || (v.length === 2 && e.inputType !== "deleteContentBackward") ? v.slice(0, 2) + "/" + v.slice(2, 4) : v; });
+$("iKeyShow").onclick = () => { const p = $("iKey"); p.type = p.type === "password" ? "text" : "password"; $("iKeyShow").textContent = p.type === "password" ? "Show" : "Hide"; };
+$("iSec").onchange = () => $("iKeyBox").classList.toggle("hidden", $("iSec").value === "nopass");
+$("itemCancel").onclick = () => $("itemDlg").close();
+$("itemDelete").onclick = () => { const id = editingId; $("itemDlg").close(); askDelete(id); };
+$("itemDlg").addEventListener("close", () => $("itemForm").reset());
+$("itemForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const bad = (msg, el) => { $("itemErr").textContent = msg; if (el) $(el).focus(); };
+  const f = { type: itemType, site: $("iSite").value.trim(), fav: $("iFav").checked, notes: $("iNotes").value, updated: new Date().toISOString() };
+  if (!f.site) return bad("Give it a name.", "iSite");
+  if (itemType === "card") {
+    f.num = $("iNum").value.replace(/\D/g, ""); f.exp = $("iExp").value; f.kind = $("iKind").value; f.name = $("iName").value.trim(); f.cvv = $("iCvv").value; f.pin = $("iPin").value;
+    if (f.num.length < 12) return bad("Type the full card number.", "iNum");
+    if (f.exp && !/^(0[1-9]|1[0-2])\/\d\d$/.test(f.exp)) return bad("The expiry should look like 08/29.", "iExp");
+  } else if (itemType === "id") {
+    f.num = $("iIdNum").value.trim(); f.name = $("iIdName").value.trim(); f.exp = $("iIdExp").value;
+    if (!f.num) return bad("Type the number on it.", "iIdNum");
+  } else {
+    f.ssid = $("iSsid").value; f.sec = $("iSec").value; f.key = f.sec === "nopass" ? "" : $("iKey").value; f.hidden = $("iHidden").checked;
+    if (!f.ssid.trim()) return bad("Type the network name.", "iSsid");
+    if (f.sec !== "nopass" && !f.key) return bad("Type the Wi-Fi password, or pick No password.", "iKey");
+  }
+  if (editingId) Object.assign(session.data.entries.find(x => x.id === editingId), f);
+  else session.data.entries.push({ id: uid(), created: f.updated, url: "", user: "", pw: "", folder: "", totp: "", ...f });
+  await persist(); $("itemDlg").close(); render(); toast(pick(SAVED_LINES));
+});
+document.querySelectorAll("#addDlg [data-add]").forEach(b => {
+  b.insertAdjacentHTML("afterbegin", ICON[b.dataset.icon]);
+  b.onclick = () => { $("addDlg").close(); b.dataset.add === "login" ? openEditor(null) : openItem(b.dataset.add, null); };
+});
+
+// ---------- share one login ----------
+// x.share = { key, code, own, opens, exp }: kept in the vault so the link can be shown again, watched or cancelled.
+const shareLive = (x) => !!x.share && x.share.exp > Date.now();
+let shareId = null, shareTimer = null;
+const shareEntry = () => session?.data.entries.find(e => e.id === shareId);
+function whoRow(box, x) {
+  const t = document.createElement("div"); t.className = "bintxt"; const b = document.createElement("b"), s = document.createElement("small");
+  b.textContent = x.site || "Login"; s.textContent = x.user || "(no username)"; t.append(b, s); box.replaceChildren(letterIcon(x), t);
+}
+function openShareDlg(id) {
+  shareId = id; const x = shareEntry(); if (!x) return;
+  $("shareErr").textContent = ""; $("shareTotp").value = ""; $("shareTime").value = "3600"; $("shareOpens").value = "1"; $("shareTotpRow").classList.toggle("hidden", !x.totp); whoRow($("shareWho"), x);
+  paintShare(); $("shareDlg").showModal();
+}
+function paintShare() {
+  const x = shareEntry(); if (!x) return; const live = shareLive(x);
+  clearInterval(shareTimer);
+  $("shareReady").classList.remove("over");
+  $("shareAsk").classList.toggle("hidden", live); $("shareReady").classList.toggle("hidden", !live);
+  $("shareTitle").textContent = live ? "Ready to send" : "Share " + x.site;
+  if (!live) return;
+  const url = shareLink(x.share.key); $("shareUrl").textContent = url.replace("https://", "").replace(/nandnest\/#share=NNs1\.(.{5}).*/, "…#$1…"); $("shareCode").textContent = x.share.code.slice(0, 3) + " " + x.share.code.slice(3);
+  $("shareSend").textContent = navigator.share ? "Share link" : "Copy link"; $("shareState").textContent = "⏳ Checking…";
+  checkShare(); shareTimer = setInterval(checkShare, 15000);
+}
+async function checkShare() {
+  const x = shareEntry(); if (!x || !shareLive(x) || !$("shareDlg").open && $("shareState").textContent !== "⏳ Checking…") return;
+  const s = x.share, left = Math.max(1, Math.round((s.exp - Date.now()) / 60000)), time = left < 90 ? left + " min" : left < 2880 ? Math.round(left / 60) + " hours" : Math.round(left / 1440) + " days";
+  let r; try { r = await nest.shareStatus((await shareKeys(s.key)).id, s.own); } catch { if (shareEntry() === x) $("shareState").textContent = `Can't check it right now. It stops working in ${time}.`; return; }
+  if (shareEntry() !== x || x.share !== s) return;
+  $("shareState").textContent = !r ? "This link has stopped working." : r.blocked ? "⛔ Someone typed the wrong code 5 times, so this link stopped working." :
+    !r.live ? "✓ Opened. This link doesn't work any more." : (r.opened ? `✓ Opened ${r.opened} of ${s.opens} times` : "⏳ Not opened yet") + ` · stops working in ${time}`;
+  const over = !r || !r.live; $("shareStop").textContent = over ? "Done" : "Cancel this link"; $("shareStop").classList.toggle("danger", !over); $("shareReady").classList.toggle("over", over); if (over) $("shareTitle").textContent = r && !r.blocked ? "They opened it" : "This link has ended";
+  if (over) clearInterval(shareTimer);
+}
+async function dropShare(x) { delete x.share; x.updated = new Date().toISOString(); await persist(); render(); }
+$("shareGo").onclick = async () => {
+  const x = shareEntry(); if (!x) return;
+  $("shareGo").disabled = true; $("shareErr").textContent = "";
+  try {
+    const share = await createShare({ site: x.site, url: x.url || "", user: x.user || "", pw: x.pw, totp: $("shareTotp").value ? x.totp : "" }, +$("shareTime").value, +$("shareOpens").value);
+    const cur = shareEntry(); if (!cur) return; // locked meanwhile: the link was never shown, and runs out by itself
+    cur.share = share; cur.updated = new Date().toISOString(); await persist(); render(); paintShare(); haptic(20);
+  } catch (err) {
+    $("shareErr").textContent = err.message === "offline" ? "Couldn't connect. Check your internet connection." : err.message === "busy" ? "Too many tries. Wait a minute and try again." : "Couldn't make a link (" + err.message + ").";
+  } finally { $("shareGo").disabled = false; }
+};
+$("shareSend").onclick = async () => {
+  const x = shareEntry(); if (!x?.share) return; const url = shareLink(x.share.key);
+  if (navigator.share) try { return await navigator.share({ text: url }); } catch (e) { if (e.name === "AbortError") return; }
+  copy(url, "Link copied\nSend the code another way");
+};
+$("shareStop").onclick = async () => {
+  const x = shareEntry(); if (!x?.share) return $("shareDlg").close();
+  const over = $("shareReady").classList.contains("over");
+  if (!over) {
+    try { await nest.shareCancel((await shareKeys(x.share.key)).id, x.share.own); }
+    catch { return toast("Couldn't cancel it. Check your internet connection and try again."); }
+  }
+  await dropShare(x); $("shareDlg").close(); if (!over) toast("Link cancelled\nNobody can open it now");
+};
+$("shareDlg").addEventListener("close", () => { clearInterval(shareTimer); shareId = null; $("shareCode").textContent = $("shareUrl").textContent = ""; $("shareStop").textContent = "Cancel this link"; $("shareStop").classList.add("danger"); });
+
+// The other side: https://…/nandnest/#share=NNs1.… opened in any browser, with or without a vault.
+let gotKey = null, gotLogin = null, sharedWaiting = null, gotTimer = null;
+function openGot(key) {
+  gotKey = key; gotLogin = null; $("gotForm").reset(); $("gotErr").textContent = ""; $("gotGo").disabled = false; $("gotForm").classList.remove("hidden"); $("gotBox").classList.add("hidden");
+  if (!$("gotDlg").open) $("gotDlg").showModal(); setTimeout(() => $("gotCode").focus(), 50);
+}
+$("gotCode").addEventListener("input", () => { const v = $("gotCode").value.replace(/\D/g, "").slice(0, 6); $("gotCode").value = v.length > 3 ? v.slice(0, 3) + " " + v.slice(3) : v; });
+$("gotForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("gotCode").value.replace(/\D/g, ""), key = gotKey;
+  if (code.length !== 6) return $("gotErr").textContent = "The code has 6 numbers.";
+  $("gotGo").disabled = true; $("gotErr").textContent = "Opening…";
+  try {
+    const r = await openShare(key, code); if (gotKey !== key) return;
+    if (!r) return $("gotErr").textContent = "This link doesn't work any more. It was already opened, cancelled, or ran out of time. Ask for a new one.";
+    if (r.wrong) return $("gotErr").textContent = r.left > 0 ? `That code isn't right. ${r.left} ${r.left === 1 ? "try" : "tries"} left.` : "Too many wrong codes, so this link stopped working. Ask for a new one.";
+    gotLogin = r.login; $("gotForm").reset(); $("gotErr").textContent = ""; whoRow($("gotWho"), gotLogin);
+    const rows = [];
+    if (gotLogin.url) rows.push(valueRow("Web address", gotLogin.url));
+    if (gotLogin.user) rows.push(valueRow("Username", gotLogin.user));
+    rows.push(valueRow("Password", gotLogin.pw, { secret: true }));
+    let ok = false; if (gotLogin.totp) try { parseTotp(gotLogin.totp); ok = true; } catch { gotLogin.totp = ""; }
+    if (ok) {
+      const row = valueRow("2FA code", ""), c = row.querySelector("code"), sm = row.querySelector("small"), secret = gotLogin.totp;
+      const tick = async () => { const t = await totpNow(secret); c.textContent = t.code; sm.textContent = `2FA code · ${t.left}s`; };
+      row.querySelector("button").onclick = async () => copy((await totpNow(secret)).code, "2FA code copied", true);
+      tick(); clearInterval(gotTimer); gotTimer = setInterval(tick, 1000); rows.push(row);
+    }
+    $("gotRows").replaceChildren(...rows);
+    $("gotNote").textContent = r.left > 0 ? `This link can be opened ${r.left} more ${r.left === 1 ? "time" : "times"}.` : "This page can't be opened again. Copy it now, or save it.";
+    $("gotApp").classList.toggle("hidden", !!session || !!loadBlob());
+    $("gotForm").classList.add("hidden"); $("gotBox").classList.remove("hidden"); haptic(20);
+  } catch (err) {
+    $("gotErr").textContent = err.message === "offline" ? "Couldn't connect. Check your internet connection and try again." : err.message === "busy" ? "Too many tries. Wait a minute and try again." : "Something went wrong. Ask for a new link.";
+  } finally { $("gotGo").disabled = false; }
+});
+$("gotSave").onclick = async () => {
+  if (!gotLogin) return;
+  const now = new Date().toISOString(), x = { id: uid(), created: now, updated: now, pwChanged: now, ...gotLogin, site: gotLogin.site || "Shared login", notes: "", folder: "", fav: false };
+  if (session) { session.data.entries.push(x); await persist(); $("gotDlg").close(); render(); return toast("Saved in your nest"); }
+  sharedWaiting = x; $("gotDlg").close();
+  toast(loadBlob() ? "Unlock NandNest\nThe login is saved once you're in" : "Set up your NandNest\nThe login is saved once you're in");
+};
+$("gotDlg").addEventListener("close", () => { gotKey = gotLogin = null; clearInterval(gotTimer); $("gotRows").replaceChildren(); $("gotForm").reset(); });
+function takeShareLink() { const k = parseShareLink(location.hash); if (k) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => openGot(k), 600); } }
+takeShareLink(); window.addEventListener("hashchange", takeShareLink);
 
 // ---------- delete (long-press on phones, right-click on computers) + recycle bin ----------
 let delId = null;
@@ -651,7 +929,7 @@ function letterIcon(x) { const av = document.createElement("div"); av.className 
 function binLeft(x) { return Math.max(1, BIN_DAYS - Math.floor((Date.now() - Date.parse(x.binned)) / 864e5)); }
 function paintBinRow() {
   const n = (session?.data.bin || []).length;
-  $("binTile").title = n ? `Recycle bin · ${n} ${n === 1 ? "login" : "logins"} waiting` : "Recycle bin · deleted logins wait 30 days";
+  $("binTile").title = n ? `Recycle bin · ${countOf(session.data.bin)} waiting` : "Recycle bin · deleted logins wait 30 days";
 }
 function renderBin() {
   const bin = [...(session?.data.bin || [])].sort((a, b) => (b.binned || "").localeCompare(a.binned || ""));
@@ -1449,12 +1727,12 @@ async function checkUpdate() {
 
 // ----- Link a new device: QR code + short code, both expire in 2 minutes -----
 let linkTimer = null;
-function drawQr(text) {
+function drawQr(text, box = $("qrBox")) {
   const qr = qrcode(0, "M"); qr.addData(text); qr.make();
   const n = qr.getModuleCount(), q = 2, px = n + q * 2;
   let d = "";
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
-  $("qrBox").innerHTML = `<svg viewBox="0 0 ${px} ${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${px}" height="${px}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+  box.innerHTML = `<svg viewBox="0 0 ${px} ${px}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${px}" height="${px}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
 }
 const showCode = (c) => c.length > 6 ? c.match(/.{1,4}/g).join("-") : c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3) : c;
 async function makeLink() {
@@ -1575,8 +1853,7 @@ $("linkPwForm").addEventListener("submit", async (e) => {
     pendingJoin = sync; gotLink = null; $("linkPw").value = "";
     $("linkPwDlg").close();
     await openVault();
-    const n = session.data.entries.length;
-    $("linkedText").textContent = `${n} login${n === 1 ? "" : "s"} synced. Both devices stay in sync from now on.`;
+    $("linkedText").textContent = `${countOf(session.data.entries)} synced. Both devices stay in sync from now on.`;
     $("linkedDlg").showModal(); haptic(30);
   } finally { $("linkPwGo").disabled = false; }
 });
@@ -1939,9 +2216,10 @@ window.__vaultTest = { entryMatchesHost, baseDomain, applySave, healthReport: ()
 // ---------- swipe a login: right = copy password, left = edit ----------
 function swipeable(el, x) {
   const wrap = document.createElement("div"); wrap.className = "swipe";
-  const right = document.createElement("div"); right.className = "swbg swcopy"; right.innerHTML = ICON.key + "<span>Copy password</span>";
+  const main = mainSecret(x);
+  const right = document.createElement("div"); right.className = "swbg swcopy"; right.innerHTML = ICON.key + "<span></span>"; right.lastChild.textContent = "Copy " + main.what;
   const left = document.createElement("div"); left.className = "swbg swedit"; left.innerHTML = "<span>Edit</span>" + ICON.edit;
-  if (!x.pw) right.style.visibility = "hidden";
+  if (!main.value) right.style.visibility = "hidden";
   wrap.append(right, left, el);
   let sx = 0, sy = 0, dx = 0, mode = null, id = null, buzzed = false; const T = 84;
   el.addEventListener("pointerdown", e => { if (e.button) return; sx = e.clientX; sy = e.clientY; dx = 0; mode = null; id = e.pointerId; buzzed = false; });
@@ -1950,7 +2228,7 @@ function swipeable(el, x) {
     const mx = e.clientX - sx, my = e.clientY - sy;
     if (!mode) { if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.3) { mode = "swipe"; el.setPointerCapture(id); el.classList.add("dragging"); } else if (Math.abs(my) > 10) { mode = "scroll"; } }
     if (mode !== "swipe") return;
-    dx = mx; if (dx > 0 && !x.pw) dx = 0;
+    dx = mx; if (dx > 0 && !main.value) dx = 0;
     const d = Math.abs(dx) > T ? Math.sign(dx) * (T + (Math.abs(dx) - T) * .35) : dx;
     el.style.transform = `translateX(${d}px)`;
     wrap.classList.toggle("toright", dx > 0); wrap.classList.toggle("armed", Math.abs(dx) > T);
@@ -1961,7 +2239,7 @@ function swipeable(el, x) {
     if (mode === "swipe") {
       el.classList.remove("dragging"); el.style.transform = ""; wrap.classList.remove("armed");
       const click = ev => { ev.stopPropagation(); ev.preventDefault(); }; el.addEventListener("click", click, { capture: true, once: true }); setTimeout(() => el.removeEventListener("click", click, true), 300);
-      if (dx > T && x.pw) { markUsed(x); copy(x.pw, copiedMsg(), true); }
+      if (dx > T && main.value) { markUsed(x); copy(main.value, main.msg(), true); }
       else if (dx < -T) setTimeout(() => openEditor(x.id), 120);
     }
     mode = null;
@@ -2074,7 +2352,7 @@ function openNest() {
   const since = Math.min(now, ...es.map(x => Date.parse(x.created || "") || now));
   const days = Math.max(1, Math.ceil((now - since) / 864e5));
   const stats = [
-    [es.length, es.length === 1 ? "login saved" : "logins saved"],
+    [es.length, countOf(es).replace(/^\d+ /, "") + " saved"],
     [h.total ? h.score + "/100" : "–", "health score"],
     [es.filter(x => x.fav).length, "favourites"],
     [days, days === 1 ? "day in the nest" : "days in the nest"],
@@ -2116,9 +2394,9 @@ const POPUPS = [["AD", "Ad skipped."], ["Spin & Win", "You lose."], ["Allow?", "
 const BOSS_HP = 100;
 // 8-bit style sounds made on the fly (no sound files): square waves and noise, like old arcade cabinets.
 const sfx = (() => {
-  let ac = null, muted = false, noise = null, beamOut = null;
+  let ac = null, muted = false, held = false, noise = null, beamOut = null;
   try { muted = localStorage.getItem("nandnest.eggmute") === "1"; } catch {}
-  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch {} };
+  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended" && !held) ac.resume(); } catch {} };
   function tone(freq, at, dur, type = "square", vol = .08, slideTo) {
     if (!ac || muted) return;
     const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
@@ -2175,6 +2453,7 @@ const sfx = (() => {
   }
   const seq = (notes, type, gap = .08, vol) => notes.forEach((f, i) => f && tone(f, i * gap, gap * 1.1, type, vol));
   return {
+    hold(on) { held = on; try { if (on) ac?.suspend(); else ac?.resume(); } catch {} }, // freezes every sound while the game is paused
     wake, get muted() { return muted; },
     toggle() { muted = !muted; try { localStorage.setItem("nandnest.eggmute", muted ? "1" : "0"); } catch {} const k = song; stopMusic(); this.stopLaser(); if (!muted && k) music(k); return muted; },
     music, stopMusic, get song() { return song; },
@@ -2502,7 +2781,7 @@ const sfx = (() => {
         cx.translate(0, up); const g = cx.createLinearGradient(-24, 0, 24, 30); g.addColorStop(0, "#f3d27a"); g.addColorStop(1, "#a8801f"); cx.fillStyle = g; cx.beginPath(); cx.moveTo(-24, 4); for (let k = 0; k <= 6; k++) cx.lineTo(-24 + k * 8, k % 2 ? 11 : 2); cx.quadraticCurveTo(22, 34, 0, 34); cx.quadraticCurveTo(-22, 34, -24, 4); cx.fill(); } cx.restore(); } },
   ];
   function playScene(beats, done) {
-    state = "scene"; bits = []; confetti = []; pops = []; shake = 0; scene = { beats, i: -1, a: 0, done }; nextBeat();
+    state = "scene"; paintPause(); bits = []; confetti = []; pops = []; shake = 0; scene = { beats, i: -1, a: 0, done }; nextBeat();
     $("gMsg").textContent = "Tap for the next scene.";
   }
   function nextBeat() { const sc = scene; if (++sc.i >= sc.beats.length) return endScene(); sc.a = 0; bits = []; sc.beats[sc.i].on?.(); }
@@ -2574,7 +2853,7 @@ const sfx = (() => {
       cx.fillStyle = w.boss ? "#ff6b5e" : "#f3d27a"; cx.font = "900 22px system-ui, sans-serif"; cx.fillText(w.boss ? "⚠ FINAL BOSS ⚠" : `WAVE ${wave + 1}: ${w.name.toUpperCase()}`, W / 2, H * .3);
       cx.fillStyle = "#fbf3ea"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText(w.line, W / 2, H * .3 + 24); cx.globalAlpha = 1;
     }
-    if (state !== "play" && party <= 0) {
+    if (state !== "play" && state !== "paused" && state !== "count" && party <= 0) {
       cx.textAlign = "center"; cx.fillStyle = "#f3d27a"; cx.font = "900 24px system-ui, sans-serif"; cx.fillText(state === "over" ? (won ? "YOU SAVED THE VILLAGE!" : "GAME OVER") : "NEST DEFENDER", W / 2, H * .36);
       if (state !== "over") { cx.fillStyle = "rgba(251,243,234,.75)"; cx.font = "italic 600 12px system-ui, sans-serif"; cx.fillText("Guard the village. Nothing gets past the nest.", W / 2, H * .36 - 34); }
       else if (won) { cx.fillStyle = "rgba(251,243,234,.85)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText("The Mega Breach is down. Your privacy is safe. 🔒", W / 2, H * .36 - 34); }
@@ -2745,6 +3024,32 @@ const sfx = (() => {
     if ($("gameDlg").open) raf = requestAnimationFrame(step);
     }
   }
+  // Pause: everything freezes, sound too. Going back counts 3, 2, 1 so nobody gets hit straight away.
+  let countTimer = 0;
+  const PLAY_ICON = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>', PAUSE_ICON = '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></svg>';
+  function paintPause() {
+    const stopped = state === "paused" || state === "count", b = $("gPause");
+    b.classList.toggle("hidden", state !== "play" && !stopped);
+    b.innerHTML = stopped ? PLAY_ICON : PAUSE_ICON; b.setAttribute("aria-label", stopped ? "Continue" : "Pause"); b.title = (stopped ? "Continue" : "Pause") + " (P)";
+  }
+  function veil(big, small) {
+    draw(); cx.save(); cx.fillStyle = "rgba(6,2,4,.66)"; cx.fillRect(0, 0, W, H);
+    cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillStyle = "#f3d27a"; cx.font = "800 40px Inter, system-ui, sans-serif"; cx.fillText(big, W / 2, H / 2 - 12);
+    cx.fillStyle = "#fbf3ea"; cx.font = "500 15px Inter, system-ui, sans-serif"; cx.fillText(small, W / 2, H / 2 + 26); cx.restore();
+  }
+  function pause() {
+    if (state !== "play" && state !== "count") return;
+    clearTimeout(countTimer); cancelAnimationFrame(raf); state = "paused"; sfx.hold(true); paintPause(); veil("PAUSED", "Tap to continue"); haptic(10);
+  }
+  function resume(n = 3) {
+    if (state !== "paused" && state !== "count") return;
+    state = "count"; paintPause();
+    if (n) { veil(String(n), "Get ready"); countTimer = setTimeout(() => resume(n - 1), 600); return; }
+    state = "play"; sfx.hold(false); paintPause(); last = performance.now(); raf = requestAnimationFrame(step);
+  }
+  const unpause = () => { clearTimeout(countTimer); sfx.hold(false); };
+  $("gPause").onclick = () => { $("gPause").blur(); if (state === "paused") resume(); else pause(); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); }); // a call or another app: wait for the player
   function over() {
     haptic(60); sfx.stopMusic(); sfx.stopLaser();
     const nb = score > best; if (nb) { best = score; try { localStorage.setItem(GAME_BEST_KEY, String(best)); } catch {} }
@@ -2756,7 +3061,7 @@ const sfx = (() => {
       else $("gMsg").textContent = `Score: ${score}. ${pick(GAME_OVER_LINES)} Tap to play again.`;
     });
   }
-  function start() { sfx.wake(); sfx.start(); reset(); state = "play"; sfx.music("main"); $("gMsg").textContent = "Drag to fly. Your ship shoots by itself. Don't let anything reach the Nest Village!"; }
+  function start() { sfx.wake(); sfx.start(); reset(); state = "play"; paintPause(); sfx.music("main"); $("gMsg").textContent = "Drag to fly. Your ship shoots by itself. Don't let anything reach the Nest Village!"; }
   const moveTo = (clientX) => { const r = cv.getBoundingClientRect(); ship.x = Math.max(ship.w / 2, Math.min(W - ship.w / 2, clientX - r.left)); };
   cv.addEventListener("pointerdown", (e) => {
     e.preventDefault(); sfx.wake();
@@ -2764,23 +3069,25 @@ const sfx = (() => {
       const r = cv.getBoundingClientRect(); if (e.clientX - r.left > W - 78 && e.clientY - r.top < 44) return endScene();
       return scene.a > .4 ? nextBeat() : undefined;
     }
+    if (state === "paused") return resume();
+    if (state === "count") return;
     if (state === "play" && energy >= 100) { const r = cv.getBoundingClientRect(), b = LB(), hit = Math.hypot(e.clientX - r.left - b.x, e.clientY - r.top - b.y) < b.r + 8; if (hit || !e.isPrimary || e.pointerType === "mouse") { fireLaser(); return; } }
     if (!e.isPrimary) return;
     if (state === "ready") return playScene(OPENING, start); // the story plays once each time the game is opened
     if (state !== "play") { if (state === "over" && party > 1.5) return; start(); } moveTo(e.clientX); });
   cv.addEventListener("pointermove", (e) => { if (state === "play" && e.isPrimary) moveTo(e.clientX); });
-  addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === " ") { e.preventDefault(); fireLaser(); } if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
+  addEventListener("keydown", (e) => { if (!$("gameDlg").open) return; if (/^p$/i.test(e.key) && !e.repeat) return state === "paused" ? resume() : pause(); if (e.key === " " && state === "paused") { e.preventDefault(); return resume(); } if (state !== "play") return; if (e.key === " ") { e.preventDefault(); fireLaser(); } if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
   const INTRO = "Guard the Nest Village! 🔑 double shooter, 🛡️ shield, destroy enemies to charge your Laser Beam ⚡, NandNest logo = life + village HP.";
   let backToNest = true;
   window.playGame = (fromNest = true) => {
     backToNest = fromNest; $("nestDlg").close(); $("gameDlg").showModal();
-    requestAnimationFrame(() => { size(); reset(); state = "ready"; $("gBest").textContent = best; $("gMsg").textContent = INTRO; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
+    requestAnimationFrame(() => { unpause(); size(); reset(); state = "ready"; paintPause(); $("gBest").textContent = best; $("gMsg").textContent = INTRO; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(step); });
   };
   $("gameBtn").onclick = () => playGame(true);
   $("gameClose").onclick = () => $("gameDlg").close();
   const paintMute = () => { $("gMute").textContent = sfx.muted ? "🔇" : "🔊"; $("gMute").setAttribute("aria-label", sfx.muted ? "Sound off" : "Sound on"); };
   $("gMute").onclick = () => { sfx.toggle(); sfx.wake(); paintMute(); if (!sfx.muted) sfx.key(); }; paintMute();
-  $("gameDlg").addEventListener("close", () => { cancelAnimationFrame(raf); state = "ready"; scene = null; sfx.stopMusic(); sfx.stopLaser(); setTimeout(() => { if (backToNest && session && !$("nestDlg").open) $("nestDlg").showModal(); }, 50); });
+  $("gameDlg").addEventListener("close", () => { cancelAnimationFrame(raf); unpause(); state = "ready"; paintPause(); scene = null; sfx.stopMusic(); sfx.stopLaser(); setTimeout(() => { if (backToNest && session && !$("nestDlg").open) $("nestDlg").showModal(); }, 50); });
 })();
 
 // ---------- first-time tour: points at each thing where it lives ----------
@@ -2789,7 +3096,7 @@ function startTour(replay) {
   if (document.querySelector(".tour") || $("vaultView").classList.contains("hidden")) return;
   const steps = [
     { el: () => $("search"), title: "Find any login", text: "Type a site or app name, like Instagram, and it pops up straight away." },
-    { el: () => $("addBtn"), title: "Save a login", text: "Tap + Add to save a new username and password. NandNest remembers it so you don't have to." },
+    { el: () => $("addBtn"), title: "Save a login", text: "Tap + Add to save a login, card, ID or Wi-Fi password. NandNest remembers it so you don't have to." },
     { el: () => document.querySelector("#list .swipe"), title: "Copy in one tap", text: "Tap Copy password, then paste it where you log in. Shortcut: swipe a login right to copy, or left to edit.", nudge: true },
     { el: () => document.querySelector("#list .item .star"), title: "Star your favourites", text: "Starred logins stay near the top, so the ones you use most are always close." },
     { el: () => $("syncBadge"), title: "Use it on all your devices", text: syncIsOn(session?.data)
@@ -2869,7 +3176,7 @@ $("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(() => startTour(
 })();
 
 // ---------- X close button on sheets + "Discard changes?" so nobody loses what they typed ----------
-const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "fixDlg", "lostDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg", "skDlg"];
+const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "fixDlg", "lostDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg", "skDlg", "addDlg", "itemDlg", "viewDlg", "shareDlg", "gotDlg"];
 const snap = d => [...d.querySelectorAll("input, textarea, select")].map(i => i.type === "checkbox" || i.type === "radio" ? i.checked : i.value).join("\u0001");
 const isDirty = d => d.querySelector("form") && d.id !== "genDlg" && d._snap != null && snap(d) !== d._snap;
 async function tryClose(d) {

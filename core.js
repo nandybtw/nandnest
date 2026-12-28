@@ -309,6 +309,11 @@ const nest = {
   async lostMark(secret) { await nestFetch("/v1/lost/" + await this.lostId(secret), { method: "PUT", headers: this.auth({ secret }) }); },
   async lostRead(id) { return nestFetch("/v1/lost/" + id); },
   async lostErased(id) { await nestFetch("/v1/lost/" + id, { method: "POST" }); },
+  // One shared login (see "Share one login" below).
+  async sharePut(id, own, body) { return nestFetch("/v1/share/" + id, { method: "PUT", headers: this.auth({ secret: own }), body: JSON.stringify(body) }); },
+  async shareTake(id, proof) { return nestFetch("/v1/share/" + id, { method: "POST", headers: this.auth({ secret: proof }) }); },
+  async shareStatus(id, own) { return nestFetch("/v1/share/" + id, { headers: this.auth({ secret: own }) }); },
+  async shareCancel(id, own) { return nestFetch("/v1/share/" + id, { method: "DELETE", headers: this.auth({ secret: own }) }); },
   async pairCreate(payload) { return nestFetch("/v1/pair", { method: "POST", body: JSON.stringify({ payload }) }); },
   async pairTake(code) { const r = await nestFetch("/v1/pair/" + encodeURIComponent(code)); return r && r.payload; },
 };
@@ -325,6 +330,42 @@ function syncAdapter(s) {
   return null;
 }
 function syncIsOn(data) { return !!syncAdapter(data && data.sync); }
+
+// ---------- Share one login ----------
+// The link carries a random 128-bit key after the #, which browsers never send to any server. The 6-digit code travels
+// separately. The place on the server comes from the key; what opens it, and what decrypts it, need the key AND the code.
+// The server counts wrong codes, and can't test codes by itself because it never sees the key.
+const SHARE_BASE = "https://nandybtw.github.io/nandnest/", SHARE_PREFIX = "NNs1.";
+async function shareKeys(key, code) {
+  const base = await crypto.subtle.importKey("raw", b64uFrom(key), "HKDF", false, ["deriveBits", "deriveKey"]);
+  const how = (salt, info) => ({ name: "HKDF", hash: "SHA-256", salt: enc.encode(salt), info: enc.encode("nandnest-share-1 " + info) });
+  const id = b64u(new Uint8Array(await crypto.subtle.deriveBits(how("", "id"), base, 128)));
+  if (!code) return { id };
+  const proof = b64u(new Uint8Array(await crypto.subtle.deriveBits(how(code, "proof"), base, 256)));
+  return { id, proof, aes: await crypto.subtle.deriveKey(how(code, "login"), base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]) };
+}
+const shareLink = (key) => SHARE_BASE + "#share=" + SHARE_PREFIX + key;
+function parseShareLink(text) { const m = String(text || "").match(/share=NNs1\.([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/); return m ? m[1] : null; }
+async function createShare(login, seconds, opens) {
+  const key = b64u(crypto.getRandomValues(new Uint8Array(16))), own = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  let n; do { n = crypto.getRandomValues(new Uint32Array(1))[0]; } while (n >= 4294000000); // even odds for every code
+  const code = String(n % 1000000).padStart(6, "0"), k = await shareKeys(key, code);
+  let text = JSON.stringify(login); text = text.padEnd(Math.ceil(text.length / 256) * 256); // hide how long the password is
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k.aes, enc.encode(text)));
+  const r = await nest.sharePut(k.id, own, { blob: b64u(new Uint8Array([...iv, ...ct])), proof: k.proof, opens, ttl: seconds });
+  if (!r) throw new Error("old server");
+  return { key, code, own, opens, exp: r.exp };
+}
+// Returns { login, left }, { wrong, left }, or null when the link is used up, cancelled or too old.
+async function openShare(key, code) {
+  const k = await shareKeys(key, code), r = await nest.shareTake(k.id, k.proof);
+  if (!r || r.wrong) return r;
+  const b = b64uFrom(r.blob);
+  const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, k.aes, b.slice(12))));
+  const s = (v) => typeof v === "string" ? v : "";
+  return { left: r.left, login: { site: s(d.site), url: s(d.url), user: s(d.user), pw: s(d.pw), totp: s(d.totp) } };
+}
 
 // ---------- "Link a new device" ----------
 // The link (where the synced vault lives, and its secret) is encrypted with the vault key, so a QR code or
@@ -420,6 +461,7 @@ function baseDomain(host) {
 }
 // The sites a login belongs to: its web address, or for a login with only a name, the real address of a well-known app.
 function entryHosts(x) {
+  if (x.type) return []; // cards, IDs and Wi-Fi never belong to a website
   const h = hostOf(x.url); if (h) return [h];
   const name = (x.site || "").trim().toLowerCase();
   if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) return [hostOf(name)].filter(Boolean);
@@ -435,7 +477,7 @@ function entryMatchesHost(x, host) {
 //  "insecure": right site, but the page is plain http and the login wasn't saved for http.
 //  "name": the login has no web address and only its name looks like the site; the person must confirm it.
 function matchKind(x, host, proto) {
-  host = host.replace(/^www\./, "").toLowerCase(); if (!host) return "";
+  host = host.replace(/^www\./, "").toLowerCase(); if (!host || x.type) return "";
   if (entryMatchesHost(x, host)) return proto === "http:" && !/^http:\/\//i.test(x.url || "") && host !== "localhost" ? "insecure" : "yes";
   if (entryHosts(x).length) return "";
   const base = baseDomain(host), label = base.split(".")[0], name = (x.site || "").toLowerCase().replace(/\s+/g, "");
