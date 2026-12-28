@@ -714,7 +714,5 @@ dialog .row.between > .row:last-child { margin-left: auto; }
 @media (max-width: 400px) { .item .actions > button.act { padding: 6px 4px; font-size: .82rem; } .item .actions > button.act.icon { flex-basis: 44px !important; } }
 #menuDlg.intour { position: fixed; inset: 0; height: fit-content; z-index: 9990; animation: none !important; }
 .tour.dim { background: rgba(20,4,6,.62); }
-/* light lock screens: the everyday one shares the vault's soft glow, the first welcome is a deep burgundy */
-:root[data-theme="light"] #unlockView { background: transparent; }
-:root[data-theme="light"] #unlockView .card { box-shadow: 0 20px 60px rgba(90,20,10,.18); }
-:root[data-theme="light"] #setupView { background: radial-gradient(45% 55% at 50% 48%, rgba(212,175,55,.16), transparent 75%), radial-gradient(90% 80% at 50% 45%, #5a0a0c, #2a0506); }
+/* light lock screens: a deep, quiet burgundy with a faint gold glow behind the card */
+:root[data-theme="light"] #setupView, :root[data-theme="light"] #unlockView { background: radial-gradient(45% 55% at 50% 48%, rgba(212,175,55,.16), transparent 75%), radial-gradient(90% 80% at 50% 45%, #5a0a0c, #2a0506); }
