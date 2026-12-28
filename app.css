@@ -632,3 +632,16 @@ h1.gameflip .brandwords .bw-b { transform: none; opacity: 1; }
 .pklist .binrow .avatar { opacity: 1; }
 .pklist .bintxt b { font-weight: 600; }
 body.pkwin .center { min-height: 100vh; }
+
+/* fix my passwords */
+.fixbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.fixbar i { display: block; height: 100%; border-radius: 3px; background: var(--gold-shine); transition: width .3s; }
+.fixwho .avatar { opacity: 1; }
+.fixwhy { margin: 10px 2px 0; color: var(--danger); font-size: .92rem; }
+.fixsteps { margin: 14px 0; padding-left: 22px; display: grid; gap: 6px; font-size: .95rem; }
+.fixpw { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; }
+.fixpw > div { min-width: 0; }
+.fixpw small { display: block; color: var(--muted); font-size: .8rem; }
+.fixpw code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1rem; overflow-wrap: anywhere; }
+.fixpw button { flex: none; }
+.fixscore { font-size: 2.2rem; font-weight: 700; margin: 10px 0 4px; }

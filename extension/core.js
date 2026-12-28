@@ -621,7 +621,7 @@ function applySave(data, item) {
     if (item.app && item.appSig && !same.androidSig) { same.androidSig = item.appSig; same.updated = now; if (same.pw === item.password) return "updated"; }
     if (same.pw === item.password) return "same";
     if (same.pw) { (same.history ||= []).unshift({ pw: same.pw, until: now }); same.history.splice(5); }
-    same.pw = item.password; same.pwChanged = now; same.updated = now; delete same.leaked;
+    same.pw = item.password; same.pwChanged = now; same.updated = now; delete same.leaked; delete same.nextPw;
     return "updated";
   }
   // The same username and password are already saved under this name, just not tied to this site or app yet: tie them.

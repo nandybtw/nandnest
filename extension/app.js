@@ -83,7 +83,7 @@ function confirmBox(title, text, yesLabel = "Yes", noLabel = "Cancel") {
 
 // ---------- lock / unlock ----------
 function lock() {
-  session = null; editingId = null;
+  session = null; editingId = null; easyCache.clear();
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = ""; $("skJoinBtn").classList.add("hidden");
   clearTimeout(lockTimer); clearTimeout(otpTimer); clearTimeout(syncTimer); clearInterval(syncInterval); rekeyAsked = false;
@@ -174,6 +174,7 @@ async function openVault() {
   if (pkAsk) return pkShow(); // a website or app is waiting for a passkey: only that question, not the whole vault
   if (expireBin(session.data)) persist();
   show("vaultView"); render(); bumpLock(); haptic(20); scheduleNestBubble(); window.startGameFlip?.();
+  if (!IS_EXT) setTimeout(loadVaultPwTools, 2500); // ready for the health check
   if (!IS_EXT && !document.body.classList.contains("popup") && !localStorage.getItem(TOUR_KEY)) setTimeout(() => startTour(), 700);
   setSyncBadge(syncIsOn(session.data) ? "idle" : "off");
   syncInterval = setInterval(() => syncNow(), 2 * 60 * 1000);
@@ -450,7 +451,7 @@ function render() {
   if (!q) for (const n of safetyNudges()) list.appendChild(n);
   const leaked = session.data.entries.filter(x => x.leaked).length;
   if (leaked && !leakNudgeHidden && !q) list.appendChild(nudgeCard(`<p><strong>Heads up!</strong> ${leaked > 1 ? `${leaked} of your passwords` : "One of your passwords"} showed up in a data leak. Change ${leaked > 1 ? "them" : "it"} soon.</p>`,
-    [["Show me", "primary", () => { renderHealth(); $("leakStatus").textContent = ""; $("healthDlg").showModal(); }], ["Later", "", () => { leakNudgeHidden = true; render(); }]]));
+    [["Show me", "primary", openHealth], ["Later", "", () => { leakNudgeHidden = true; render(); }]]));
   const bAge = backupAge();
   if (bAge != null && !backupNudgeHidden && !q && !IS_EXT) list.appendChild(withLine(BACKUP_LINE, nudgeCard(`<p><strong>${session.data.lastBackup ? `Last backup: ${bAge} days ago.` : "No backup yet."}</strong> <span class="funline"></span></p>`,
     [["Save one now", "primary", () => $("exportBtn").click()], ["Later", "", () => { backupNudgeHidden = true; session.data.backupSnooze = new Date(Date.now() + 7 * DAY).toISOString(); saveLocal(); render(); }]])));
@@ -601,7 +602,7 @@ $("entryForm").addEventListener("submit", async (e) => {
     folder: $("fFolder").value.trim(), totp, fav: $("fFav").checked, updated: now };
   if (editingId) {
     const x = session.data.entries.find(e => e.id === editingId);
-    if (x.pw !== fields.pw) { if (x.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5); fields.pwChanged = now; delete x.leaked; }
+    if (x.pw !== fields.pw) { if (x.pw) (x.history ||= []).unshift({ pw: x.pw, until: now }), x.history.splice(5); fields.pwChanged = now; delete x.leaked; delete x.nextPw; }
     Object.assign(x, fields);
   } else session.data.entries.push({ id: uid(), created: now, pwChanged: now, ...fields });
   await persist(); $("entryDlg").close(); render(); toast(pick(SAVED_LINES)); nestMystery();
@@ -887,6 +888,15 @@ $("bioUnlockBtn").onclick = async () => {
 
 // ---------- password health ----------
 const OLD_DAYS = 365;
+// Easy to guess? zxcvbn knows common words and patterns, so "popcorn123" counts as weak even though it's long.
+let easyCache = new Map();
+function easyToGuess(pw) {
+  if (pw.length < 10 || estimateBits(pw) < 50) return true;
+  if (!window.zxcvbn) return false;
+  if (!easyCache.has(pw)) easyCache.set(pw, zxcvbn(pw.slice(0, 80)).guesses_log10 < 10);
+  return easyCache.get(pw);
+}
+async function openHealth() { $("leakStatus").textContent = ""; await loadVaultPwTools(); if (!session) return; renderHealth(); $("healthDlg").showModal(); }
 function healthReport() {
   const es = session.data.entries.filter(x => x.pw);
   const count = {}; for (const x of es) count[x.pw] = (count[x.pw] || 0) + 1;
@@ -895,7 +905,7 @@ function healthReport() {
     const list = [];
     if (x.leaked) list.push(["leaked", `Found in ${x.leaked.toLocaleString()} leaked passwords. Change it now.`]);
     if (count[x.pw] > 1) list.push(["reused", `Same password used on ${count[x.pw] - 1} other login${count[x.pw] > 2 ? "s" : ""}. Even your ex had more variety.`]);
-    if (x.pw.length < 10 || estimateBits(x.pw) < 50) list.push(["weak", "Weak: short or easy to guess."]);
+    if (easyToGuess(x.pw)) list.push(["weak", "Weak: short or easy to guess."]);
     const changed = Date.parse(x.pwChanged || x.created || "");
     if (changed && now - changed > OLD_DAYS * 864e5) list.push(["old", `Not changed in over ${Math.floor((now - changed) / 864e5 / 365)} year(s).`]);
     return { x, list };
@@ -913,19 +923,113 @@ function renderHealth() {
   $("healthScore").style.color = r.score >= 90 ? "var(--ok)" : r.score >= 60 ? "#d99a1e" : "var(--danger)";
   const c = r.counts, parts = [];
   if (c.leaked) parts.push(`${c.leaked} leaked`); if (c.reused) parts.push(`${c.reused} reused`); if (c.weak) parts.push(`${c.weak} weak`); if (c.old) parts.push(`${c.old} old`);
-  $("healthSummary").textContent = !r.total ? "" : parts.length ? `${r.total} passwords checked: ${parts.join(", ")}. Tap a login to fix it. The Generate button makes a strong new one.` : `All ${r.total} passwords look good.`;
+  $("healthSummary").textContent = !r.total ? "" : parts.length ? `${r.total} passwords checked: ${parts.join(", ")}. Tap a login to fix it.` : `All ${r.total} passwords look good.`;
   let hf = $("healthFun"); if (!hf) { hf = document.createElement("p"); hf.id = "healthFun"; hf.className = "funline healthfun"; $("healthSummary").after(hf); }
   hf.textContent = r.total && !parts.length ? pick(HEALTH_GOOD_LINES, hf.textContent) : "";
+  const fixable = fixQueue(r).length;
+  $("fixBtn").classList.toggle("hidden", !fixable);
+  $("fixBtn").textContent = fixable > 1 ? `Fix my ${fixable} passwords, one by one` : "Fix my password";
   const list = $("healthList"); list.innerHTML = "";
   for (const { x, list: probs } of r.issues) {
     const el = document.createElement("button"); el.type = "button"; el.className = "item"; el.style.cssText = "display:block;width:100%;text-align:left;margin-top:8px";
     const t = document.createElement("div"); t.className = "site"; t.textContent = x.site + (x.user ? ` (${x.user})` : "");
     el.appendChild(t);
     for (const [kind, msg] of probs) { const m = document.createElement("div"); m.className = "user"; m.style.color = kind === "old" ? "" : "var(--danger)"; m.textContent = msg; el.appendChild(m); }
-    el.onclick = () => { $("healthDlg").close(); openEditor(x.id); };
+    if (x.nextPw) { const m = document.createElement("div"); m.className = "user"; m.textContent = "You started changing this one. Tap to finish."; el.appendChild(m); }
+    el.onclick = () => { $("healthDlg").close(); if (needsFix({ x, list: probs })) openFix(x.id); else openEditor(x.id); };
     list.appendChild(el);
   }
 }
+// ---------- fix my passwords: one login at a time ----------
+// The new password is saved in the vault as x.nextPw before the site opens, so it can't get lost if the app
+// locks or closes halfway. It replaces x.pw only when the person says the site accepted it.
+const FIX_DONE_LINES = ["Every password is strong now. Hackers hate this one trick. 😎", "All fixed. Your future self says thank you.", "Clean sheet. The nest has never been safer. 🪺"];
+let fix = null; // { id, skipped: Set, start: score before, done: how many fixed }
+const needsFix = (r) => r.list.some(([k]) => k !== "old"); // an old but strong password is fine as it is
+function fixQueue(report) {
+  return report.issues.filter(needsFix).sort((a, b) => (b.x.nextPw ? 1 : 0) - (a.x.nextPw ? 1 : 0)).map(r => r.x.id);
+}
+const fixEntry = () => session?.data.entries.find(e => e.id === fix?.id);
+function fixPassword(simple) {
+  return simple ? generatePassword(16, { upper: true, lower: true, digits: true, symbols: false, noAmbig: true }).pw
+    : generatePassword(20, { upper: true, lower: true, digits: true, symbols: true, noAmbig: true }).pw;
+}
+async function openFix(id) {
+  const r = healthReport();
+  fix = { id: null, skipped: new Set(), start: r.score, done: 0 };
+  await nextFix(id); if (fix) $("fixDlg").showModal();
+}
+async function nextFix(id) {
+  const r = healthReport(), left = fixQueue(r).filter(i => !fix.skipped.has(i));
+  $("fixStep").classList.toggle("hidden", !left.length); $("fixEnd").classList.toggle("hidden", left.length > 0);
+  if (!left.length) { fix.id = null; return paintFixEnd(r); }
+  fix.id = left.includes(id) ? id : left[0];
+  const x = fixEntry();
+  fix.waiting = !!x.nextPw;
+  fix.next = x.nextPw?.pw || fixPassword(false);
+  paintFix(r, left.length);
+}
+function paintFix(r, left) {
+  const x = fixEntry(), host = entryHosts(x)[0], total = fix.done + fix.skipped.size + left;
+  $("fixCount").textContent = `${total - left + 1} of ${total}`;
+  $("fixBar").firstElementChild.style.width = (total - left + 1) / total * 100 + "%";
+  const t = document.createElement("div"); t.className = "bintxt";
+  const b = document.createElement("b"); b.textContent = x.site;
+  const sm = document.createElement("small"); sm.textContent = x.user || host || "";
+  t.append(b, sm); $("fixWho").replaceChildren(letterIcon(x), t);
+  const probs = r.issues.find(i => i.x.id === x.id).list.filter(([k]) => k !== "old").map(([, m]) => m);
+  $("fixWhy").textContent = probs.join(" ");
+  $("fixS1").textContent = host ? `Open ${host} and sign in.` : `Open ${x.site} and sign in.`;
+  paintFixPw();
+}
+function paintFixPw() {
+  const host = entryHosts(fixEntry())[0], again = fix.waiting;
+  $("fixNew").textContent = fix.next;
+  $("fixGo").textContent = host ? (again ? `Open ${host} again` : `Copy it and open ${host}`) : (again ? "Copy new password again" : "Copy new password");
+  $("fixGo").classList.toggle("primary", !again);
+  $("fixDone").classList.toggle("hidden", !again);
+}
+function paintFixEnd(r) {
+  const n = fix.done, s = fix.skipped.size;
+  $("fixScore").textContent = `${r.score} / 100`;
+  $("fixScore").style.color = r.score >= 90 ? "var(--ok)" : r.score >= 60 ? "#d99a1e" : "var(--danger)";
+  $("fixEndText").textContent = (n ? `${n} ${n === 1 ? "password" : "passwords"} fixed. Your score went from ${fix.start} to ${r.score}. ` : "")
+    + (s ? `${s} skipped for now. ${s === 1 ? "It's" : "They're"} still in your health check.` : pick(FIX_DONE_LINES));
+}
+// Keep the new password in the vault before the person uses it on the site.
+async function holdFix() {
+  const x = fixEntry(); if (!x) return false;
+  if (x.nextPw?.pw !== fix.next) { const now = new Date().toISOString(); x.nextPw = { pw: fix.next, at: now }; x.updated = now; await persist(); }
+  fix.waiting = true; return true;
+}
+function openSite(host) {
+  const a = document.createElement("a"); a.href = "https://" + host + "/"; a.target = "_blank"; a.rel = "noopener noreferrer";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+$("fixBtn").onclick = () => { $("healthDlg").close(); openFix(); };
+$("fixGo").onclick = async () => {
+  if (!(await holdFix())) return;
+  const host = entryHosts(fixEntry())[0];
+  await copy(fix.next, "New password copied", true);
+  paintFixPw(); if (host) openSite(host);
+};
+$("fixNewCopy").onclick = async () => { if (await holdFix()) { await copy(fix.next, "New password copied", true); paintFixPw(); } };
+$("fixOldCopy").onclick = () => { const x = fixEntry(); if (x) copy(x.pw, "Old password copied", true); };
+$("fixSimple").onclick = async () => {
+  if (!fixEntry()) return;
+  fix.next = fixPassword(true); if (fix.waiting) await holdFix();
+  paintFixPw(); toast("Simpler password made\nLetters and numbers only");
+};
+$("fixDone").onclick = async () => {
+  const x = fixEntry(); if (!x || !x.nextPw) return;
+  const now = new Date().toISOString(), site = x.site;
+  if (x.pw) { (x.history ||= []).unshift({ pw: x.pw, until: now }); x.history.splice(5); }
+  x.pw = x.nextPw.pw; x.pwChanged = x.updated = now; delete x.nextPw; delete x.leaked;
+  await persist(); fix.done++; render(); haptic(25); toast(`${site} is fixed ✓`); await nextFix();
+};
+$("fixSkip").onclick = async () => { if (fix?.id) { fix.skipped.add(fix.id); await nextFix(); } };
+$("fixClose").onclick = () => $("fixDlg").close();
+$("fixDlg").addEventListener("close", () => { fix = null; $("fixNew").textContent = ""; if (session) render(); });
 async function sha1Hex(text) { const h = await crypto.subtle.digest("SHA-1", enc.encode(text)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase(); }
 async function leakCount(pw) {
   const hash = await sha1Hex(pw), prefix = hash.slice(0, 5), suffix = hash.slice(5);
@@ -934,7 +1038,7 @@ async function leakCount(pw) {
   for (const line of (await res.text()).split("\n")) { const [suf, n] = line.trim().split(":"); if (suf === suffix) return +n; }
   return 0;
 }
-$("healthBtn").onclick = () => { $("menuDlg").close(); $("leakStatus").textContent = ""; renderHealth(); $("healthDlg").showModal(); };
+$("healthBtn").onclick = () => { $("menuDlg").close(); openHealth(); };
 $("healthClose").onclick = () => $("healthDlg").close();
 async function runLeakCheck(onStep) {
   const pws = [...new Set(session.data.entries.filter(x => x.pw).map(x => x.pw))];
@@ -2660,7 +2764,7 @@ $("tourBtn").onclick = () => { $("menuDlg").close(); setTimeout(() => startTour(
 })();
 
 // ---------- X close button on sheets + "Discard changes?" so nobody loses what they typed ----------
-const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg", "skDlg"];
+const X_DLGS = ["entryDlg", "genDlg", "healthDlg", "fixDlg", "pwDlg", "syncDlg", "joinDlg", "recoverDlg", "rkDlg", "bioDlg", "skDlg"];
 const snap = d => [...d.querySelectorAll("input, textarea, select")].map(i => i.type === "checkbox" || i.type === "radio" ? i.checked : i.value).join("\u0001");
 const isDirty = d => d.querySelector("form") && d.id !== "genDlg" && d._snap != null && snap(d) !== d._snap;
 async function tryClose(d) {

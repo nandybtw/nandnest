@@ -535,12 +535,51 @@
   </form>
 </dialog>
 
+<!-- Fix my passwords: one login at a time -->
+<dialog id="fixDlg">
+  <div class="card">
+    <h2>Fix my passwords</h2>
+    <div id="fixStep">
+      <div class="fixbar" id="fixBar" aria-hidden="true"><i></i></div>
+      <p class="muted" id="fixCount" style="margin:8px 0 14px"></p>
+      <div class="binrow fixwho" id="fixWho"></div>
+      <p class="fixwhy" id="fixWhy"></p>
+      <ol class="fixsteps">
+        <li id="fixS1"></li>
+        <li>Find <b>Change password</b>, usually in its Settings under Password or Security.</li>
+        <li>Come back here and tap <b>I've changed it</b>.</li>
+      </ol>
+      <div class="fixpw">
+        <div><small>Old password</small><code>••••••••</code></div>
+        <button type="button" class="small" id="fixOldCopy">Copy old</button>
+      </div>
+      <div class="fixpw">
+        <div><small>New password</small><code id="fixNew"></code></div>
+        <button type="button" class="small" id="fixNewCopy">Copy new</button>
+      </div>
+      <button type="button" class="linkish" id="fixSimple">The site doesn't accept it? Try a simpler one</button>
+      <div class="synccol">
+        <button type="button" class="primary" id="fixGo"></button>
+        <button type="button" class="primary" id="fixDone">I've changed it, save it</button>
+        <button type="button" id="fixSkip">Skip this one for now</button>
+      </div>
+      <p class="muted small-note" style="margin-top:12px">NandNest keeps your old password until you tap "I've changed it", so you can stop halfway and nothing is lost.</p>
+    </div>
+    <div id="fixEnd" class="hidden center-t">
+      <div class="fixscore" id="fixScore"></div>
+      <p id="fixEndText"></p>
+      <button type="button" class="primary" id="fixClose" style="width:100%">Done</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Health -->
 <dialog id="healthDlg">
   <div class="card">
     <h2>Password health</h2>
     <div id="healthScore" style="font-size:1.6rem;font-weight:700"></div>
     <p class="muted" id="healthSummary"></p>
+    <button type="button" class="primary hidden" id="fixBtn" style="width:100%;margin:12px 0 4px">Fix my passwords</button>
     <div id="healthList"></div>
     <div class="card" style="background:var(--bg);margin-top:14px;padding:14px">
       <strong>Check for leaked passwords</strong>
