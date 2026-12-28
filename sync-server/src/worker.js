@@ -26,6 +26,10 @@ async function sha256hex(s) {
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+async function fingerprint(s) { // first 16 bytes of SHA-256, base64url
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))).slice(0, 16);
+  return btoa(String.fromCharCode(...h)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 function sameStr(a, b) { // constant-time-ish compare of equal-length hex strings
   if (a.length !== b.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -80,6 +84,23 @@ export default {
           return json(...await stub.write(hash, JSON.stringify(p.blob), p.rev));
         }
         if (req.method === "DELETE") return json(...await stub.wipe(hash));
+        return json({ error: "method" }, 405);
+      }
+
+      // A lost device. Its id is a fingerprint of a random secret that only its owner's other devices know.
+      // PUT with that secret marks it lost; the device then reads the secret here, checks it, and erases itself.
+      if (parts[1] === "lost" && parts.length === 3) {
+        const id = parts[2];
+        if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
+        const stub = env.VAULT.get(env.VAULT.idFromName("lost:" + id));
+        if (req.method === "GET") return json(...await stub.lostRead());
+        if (req.method === "POST") return json(...await stub.lostErased());
+        if (req.method === "PUT") {
+          const secret = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+          if (!SECRET_RE.test(secret) || !sameStr(await fingerprint(secret), id)) return json({ error: "auth" }, 401);
+          if (await over(env.LIMIT_NEW, "lost:" + ip)) return slow();
+          return json(...await stub.lostMark(secret));
+        }
         return json({ error: "method" }, 405);
       }
 
@@ -142,6 +163,18 @@ export class Vault extends DurableObject {
     // Everything goes except a small "closed" note, so a removed device can't quietly start it again.
     await s.deleteAll();
     await s.put({ hash: owner, gone: true });
+    return [{ ok: true }, 200];
+  }
+  // Used by the objects named "lost:<id>" only.
+  async lostRead() {
+    const lost = await this.ctx.storage.get("lost");
+    return lost ? [{ lost, erased: (await this.ctx.storage.get("erased")) || null }, 200] : [{ error: "not found" }, 404];
+  }
+  async lostMark(secret) { await this.ctx.storage.put("lost", secret); return [{ ok: true }, 200]; }
+  async lostErased() {
+    const s = this.ctx.storage;
+    if (!(await s.get("lost"))) return [{ error: "not found" }, 404];
+    if (!(await s.get("erased"))) await s.put("erased", Date.now());
     return [{ ok: true }, 200];
   }
 }

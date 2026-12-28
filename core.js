@@ -303,6 +303,12 @@ const nest = {
   async read(s) { const r = await nestFetch("/v1/vault/" + s.id, { headers: this.auth(s) }); return r && r.blob ? r : null; },
   async write(s, blob, rev) { const r = await nestFetch("/v1/vault/" + s.id, { method: "PUT", headers: this.auth(s), body: JSON.stringify({ blob, rev }) }); return r.rev; },
   async wipe(s) { await nestFetch("/v1/vault/" + s.id, { method: "DELETE", headers: this.auth(s) }); },
+  // Lost devices. Each device keeps only a fingerprint (id) of a random secret; the secret itself is in the encrypted
+  // vault. "Lost" means handing the server that secret, so neither the server nor anyone else can make a device erase itself.
+  async lostId(secret) { return b64u(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(secret))).slice(0, 16)); },
+  async lostMark(secret) { await nestFetch("/v1/lost/" + await this.lostId(secret), { method: "PUT", headers: this.auth({ secret }) }); },
+  async lostRead(id) { return nestFetch("/v1/lost/" + id); },
+  async lostErased(id) { await nestFetch("/v1/lost/" + id, { method: "POST" }); },
   async pairCreate(payload) { return nestFetch("/v1/pair", { method: "POST", body: JSON.stringify({ payload }) }); },
   async pairTake(code) { const r = await nestFetch("/v1/pair/" + encodeURIComponent(code)); return r && r.payload; },
 };

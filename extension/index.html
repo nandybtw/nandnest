@@ -24,6 +24,7 @@
   <div class="card narrow">
     <img class="logo" src="icon.svg" alt="">
     <h1>Create your vault</h1>
+    <p class="lostnote hidden" id="lostNote">This NandNest was locked down from another device, so the vault here was erased. If it's yours and you have it back, tap "Get my vault from sync" below.</p>
     <p class="muted">Pick one vault password. It unlocks everything else and is never stored anywhere. Next, you'll get a recovery key, just in case you ever forget it.</p>
     <form id="setupForm" autocomplete="off">
       <label for="setupPw">Vault password (at least 12 characters)</label>
@@ -40,6 +41,36 @@
       <button class="small" id="importFromSetup" type="button">Restore backup file</button></p>
   </div>
 </section>
+
+<!-- Lost device: locked down from another one of your devices -->
+<dialog id="lostDlg">
+  <div class="card">
+    <h2 id="lostTitle"></h2>
+    <div id="lostAsk">
+      <ol class="fixsteps">
+        <li id="lostS1"></li>
+        <li id="lostS2"></li>
+        <li>Then you pick a new vault password, so the old one can't open your synced copy.</li>
+      </ol>
+      <p class="muted">Lost a phone? Lock the whole phone first with <a href="https://www.google.com/android/find" target="_blank" rel="noopener noreferrer">Google's Find Hub</a>, or Find My for an iPhone.</p>
+      <div class="error" id="lostErr"></div>
+      <div class="synccol">
+        <button type="button" class="primary" id="lostGo">Lock it down</button>
+        <button type="button" id="lostNo">Cancel</button>
+      </div>
+    </div>
+    <div id="lostDone" class="hidden">
+      <div class="syncstate"><span>Syncing</span><b id="lostSync"></b></div>
+      <div class="syncstate"><span>Vault on it</span><b id="lostWipe"></b></div>
+      <p class="muted" id="lostInfo"></p>
+      <p class="muted">If someone could know your old vault password, change your important passwords on their sites too. Start with email and banking.</p>
+      <div class="synccol">
+        <button type="button" class="primary" id="lostPw">Pick a new vault password</button>
+        <button type="button" id="lostLater">Later</button>
+      </div>
+    </div>
+  </div>
+</dialog>
 
 <!-- Unlock -->
 <section id="unlockView" class="wrap center hidden">
@@ -179,21 +210,46 @@
     </div>
     <div id="menuHome" class="mlist">
       <button type="button" class="mrow" id="openTabBtn" data-icon="tab"><b>Open NandNest in a full tab</b></button>
-      <button type="button" class="mrow" id="genBtn" data-icon="dice"><b>Password generator</b><small>Make a strong random password</small></button>
-      <button type="button" class="mrow" id="healthBtn" data-icon="health"><b>Password health check</b><small>Find weak, reused or leaked passwords</small></button>
-      <button type="button" class="mrow" data-panel="syncPanel" data-icon="sync"><b>Sync between devices</b><small id="syncRowSub">Use the same vault on phone and computer</small></button>
-      <button type="button" class="mrow" data-panel="afSection" data-icon="apps"><b>Autofill and passkeys</b><small>Sign in to other apps</small></button>
-      <button type="button" class="mrow" data-panel="bioSection" data-icon="finger"><b>Fingerprint unlock</b><small id="bioRowSub">Unlock without typing</small></button>
-      <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Security</b><small>Second lock, vault password, erase vault</small></button>
-      <button type="button" class="mrow" data-panel="rkSection" data-icon="life"><b>Recovery key</b><small id="rkRowSub">In case you forget your vault password</small></button>
-      <button type="button" class="mrow" data-panel="backupPanel" data-icon="backup"><b>Backup &amp; import</b><small>Save a copy, or bring logins from Chrome</small></button>
-      <button type="button" class="mrow" data-panel="binPanel" data-icon="trash"><b>The Void</b><small id="binRowSub">Recycle bin · deleted logins wait 30 days</small></button>
-      <button type="button" class="mrow" data-panel="themePanel" data-icon="theme"><b>Appearance</b><small id="themeRowSub">Light or dark</small></button>
-      <button type="button" class="mrow" id="tourBtn" data-icon="help"><b>How NandNest works</b><small>A quick tour of the basics</small></button>
-      <button type="button" class="mrow" data-panel="aboutPanel" data-icon="heart"><b>About NandNest</b><small>Who made it, and why</small></button>
-      <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b><small>NandNest also locks itself after 5 minutes</small></button>
+      <div class="mtiles">
+        <button type="button" class="mtile" id="genBtn" data-icon="dice" title="Make a strong random password"><b>Generator</b></button>
+        <button type="button" class="mtile" id="healthBtn" data-icon="health" title="Find weak, reused or leaked passwords"><b>Health check</b><em id="healthBadge" class="hidden"></em></button>
+        <button type="button" class="mtile" data-panel="binPanel" data-icon="trash" id="binTile"><b>The Void</b></button>
+      </div>
+      <div class="mgroup">
+        <button type="button" class="mrow" data-panel="devGroup" data-icon="sync"><b>Your devices</b><small id="devGroupSub">Sync and fingerprint</small></button>
+        <button type="button" class="mrow" data-panel="safeGroup" data-icon="shield"><b>Safety</b><small>Second lock, recovery key, backup</small></button>
+        <button type="button" class="mrow" data-panel="nestGroup" data-icon="heart"><b>NandNest</b><small>Light or dark, quick tour, our story</small></button>
+      </div>
+      <div class="mgroup">
+        <button type="button" class="mrow lockrow" id="lockBtn" data-icon="lock"><b>Lock now</b></button>
+      </div>
     </div>
-    <div id="syncPanel" class="mpanel hidden" data-title="Sync between devices">
+    <div id="devGroup" class="mpanel mlist hidden" data-title="Your devices">
+      <div class="mgroup">
+        <button type="button" class="mrow" data-panel="syncPanel" data-icon="sync"><b>Sync between devices</b><small id="syncRowSub">Use the same vault on phone and computer</small></button>
+        <button type="button" class="mrow hidden" data-panel="afSection" data-icon="apps"><b>Autofill and passkeys</b><small>Sign in to other apps</small></button>
+        <button type="button" class="mrow" data-panel="bioSection" data-icon="finger"><b>Fingerprint unlock</b><small id="bioRowSub">Unlock without typing</small></button>
+      </div>
+    </div>
+    <div id="safeGroup" class="mpanel mlist hidden" data-title="Safety">
+      <div class="mgroup">
+        <button type="button" class="mrow" data-panel="secPanel" data-icon="shield"><b>Second lock</b><small id="skRowSub">An extra key kept on your devices</small></button>
+        <button type="button" class="mrow" id="changePwBtn" data-icon="key"><b>Change vault password</b><small>The one password you remember</small></button>
+        <button type="button" class="mrow" data-panel="rkSection" data-icon="life"><b>Recovery key</b><small id="rkRowSub">In case you forget your vault password</small></button>
+        <button type="button" class="mrow" data-panel="backupPanel" data-icon="backup"><b>Backup &amp; import</b><small>Save a copy, or bring logins from Chrome</small></button>
+      </div>
+      <div class="mgroup">
+        <button type="button" class="mrow" id="wipeBtn" data-icon="trash"><b>Erase vault</b><small>Delete everything from this device</small></button>
+      </div>
+    </div>
+    <div id="nestGroup" class="mpanel mlist hidden" data-title="NandNest">
+      <div class="mgroup">
+        <button type="button" class="mrow" data-panel="themePanel" data-icon="theme"><b>Appearance</b><small id="themeRowSub">Light or dark</small></button>
+        <button type="button" class="mrow" id="tourBtn" data-icon="help"><b>How NandNest works</b><small>A quick tour of the basics</small></button>
+        <button type="button" class="mrow" data-panel="aboutPanel" data-icon="nest"><b>About NandNest</b><small>Who made it, and why</small></button>
+      </div>
+    </div>
+    <div id="syncPanel" class="mpanel hidden" data-parent="devGroup" data-title="Sync between devices">
       <div class="syncstate"><span>Sync</span><b id="syncStateVal">Off</b></div>
       <div class="synclast hidden" id="syncLast"><i></i><span id="syncLastText"></span></div>
       <p class="muted" id="syncInfo"></p>
@@ -211,7 +267,7 @@
         <button type="button" class="linkish" id="syncWipeBtn">Delete the synced copy</button>
       </div>
     </div>
-    <div id="afSection" class="mpanel hidden" data-title="Autofill and passkeys">
+    <div id="afSection" class="mpanel hidden" data-parent="devGroup" data-title="Autofill and passkeys">
       <p class="muted" id="afInfo"></p>
       <button type="button" id="afBtn" class="primary" style="width:100%">Turn on NandNest autofill</button>
       <div id="pkSetup" class="hidden">
@@ -220,7 +276,7 @@
         <button type="button" id="pkSetupBtn" class="primary" style="width:100%">Turn on passkeys</button>
       </div>
     </div>
-    <div id="bioSection" class="mpanel hidden" data-title="Fingerprint unlock">
+    <div id="bioSection" class="mpanel hidden" data-parent="devGroup" data-title="Fingerprint unlock">
       <h2>Fingerprint / face unlock</h2>
       <p class="muted" id="bioInfo"></p>
       <div class="row wrapflex">
@@ -228,13 +284,13 @@
         <button type="button" class="danger hidden" id="bioOffBtn">Turn off on this device</button>
       </div>
     </div>
-    <div id="rkSection" class="mpanel hidden" data-title="Recovery key">
+    <div id="rkSection" class="mpanel hidden" data-parent="safeGroup" data-title="Recovery key">
       <p class="muted" id="rkInfo"></p>
       <div class="row wrapflex">
         <button type="button" class="primary" id="rkBtn">Set up recovery key</button>
       </div>
     </div>
-    <div id="backupPanel" class="mpanel hidden" data-title="Backup &amp; import">
+    <div id="backupPanel" class="mpanel hidden" data-parent="safeGroup" data-title="Backup &amp; import">
       <p class="muted">Your vault is saved on this device, and on your other devices if sync is on. Download a backup file now and then too. It's encrypted with your vault password.</p>
       <p class="muted hidden" id="skBackupNote">The second lock is on, so a backup also needs the secret key on one of your devices. If you lose them all, open it with your recovery key.</p>
       <div class="row wrapflex">
@@ -243,7 +299,7 @@
         <button type="button" id="csvBtn">Import from Chrome or another app</button>
       </div>
     </div>
-    <div id="aboutPanel" class="mpanel hidden" data-title="About NandNest">
+    <div id="aboutPanel" class="mpanel hidden" data-parent="nestGroup" data-title="About NandNest">
       <div class="about center-t">
         <img src="icon.svg" alt="" class="aboutlogo">
         <p class="aboutlead">Every login you own deserves a safe home.</p>
@@ -272,7 +328,7 @@
       <div id="binList" class="binlist"></div>
       <button type="button" class="danger" id="binEmptyBtn" style="width:100%;margin-top:12px">Empty the Void</button>
     </div>
-    <div id="themePanel" class="mpanel hidden" data-title="Appearance">
+    <div id="themePanel" class="mpanel hidden" data-parent="nestGroup" data-title="Appearance">
       <p class="muted">Choose how NandNest looks. You can also flip it anytime with the sun/moon button at the top.</p>
       <div class="seg" id="themeSeg">
         <button type="button" data-theme-choice="light">Light</button>
@@ -280,14 +336,10 @@
         <button type="button" data-theme-choice="system">Match phone</button>
       </div>
     </div>
-    <div id="secPanel" class="mpanel hidden" data-title="Security">
+    <div id="secPanel" class="mpanel hidden" data-parent="safeGroup" data-title="Second lock">
       <div class="syncstate"><span>Second lock</span><b id="skState">Off</b></div>
       <p class="muted" id="skInfo"></p>
-      <button type="button" class="primary" id="skBtn" style="width:100%;margin-bottom:18px">Turn on second lock</button>
-      <div class="row wrapflex">
-        <button type="button" id="changePwBtn">Change vault password</button>
-        <button type="button" class="danger" id="wipeBtn">Erase vault from this device</button>
-      </div>
+      <button type="button" class="primary" id="skBtn" style="width:100%">Turn on second lock</button>
     </div>
   </div>
 </dialog>
@@ -424,7 +476,7 @@
     <div class="scanbox" id="scanBox"><video id="scanVideo" playsinline muted></video><div class="scanframe"></div></div>
     <p class="muted center-t" id="scanInfo">Point your camera at the QR code on your other device.</p>
     <form id="codeForm" class="hidden" autocomplete="off">
-      <p class="muted">On your other device, open <b>Menu → Sync between devices → Link a new device</b>, then type the code it shows.</p>
+      <p class="muted">On your other device, open <b>Menu → Your devices → Sync between devices → Link a new device</b>, then type the code it shows.</p>
       <label for="codeIn">Code</label>
       <input id="codeIn" class="codein" placeholder="7Q2-K9X" autocapitalize="characters" spellcheck="false" maxlength="24" required>
       <button type="submit" class="primary" id="codeGo" style="width:100%;margin-top:6px">Next</button>

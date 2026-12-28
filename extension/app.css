@@ -622,7 +622,7 @@ h1.gameflip .brandwords .bw-b { transform: none; opacity: 1; }
 /* Vault password suggestion, linked devices */
 .suggestbtn { padding: 6px 0 0; margin: 0; text-align: left; }
 .suggest { margin-top: 10px; } .suggest .row { margin-top: 8px; } .suggest .gen-out { word-break: break-word; }
-#devBox button { width: 100%; margin-top: 10px; }
+#devBox > button { width: 100%; margin-top: 10px; }
 
 /* ---------- passkeys ---------- */
 .tag.pk { background: rgba(128,4,4,.08); color: var(--accent); font-weight: 600; }
@@ -645,3 +645,22 @@ body.pkwin .center { min-height: 100vh; }
 .fixpw code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1rem; overflow-wrap: anywhere; }
 .fixpw button { flex: none; }
 .fixscore { font-size: 2.2rem; font-weight: 700; margin: 10px 0 4px; }
+
+/* shorter menu: three tools, three groups */
+.mtiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 2px 0 12px; }
+button.mtile { position: relative; display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 88px; padding: 16px 4px 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,.8); background: rgba(255,255,255,.45); color: var(--ink); font-size: .88rem; }
+.mtile b { font-weight: 600; }
+.mtile svg { width: 26px; height: 26px; color: #800404; }
+.mtile em { position: absolute; top: 7px; right: 7px; font-size: .68rem; font-weight: 700; font-style: normal; line-height: 1.5; background: #b3262b; color: #fff; padding: 1px 7px; border-radius: 99px; }
+.mgroup { border-radius: 18px; padding: 4px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,.7); background: rgba(255,255,255,.4); }
+.mgroup:last-child { margin-bottom: 0; }
+.mgroup:not(:has(> .mrow:not(.hidden))) { display: none; }
+:root[data-theme="dark"] button.mtile { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.1); }
+:root[data-theme="dark"] .mtile svg { color: #d4af37; }
+:root[data-theme="dark"] .mgroup { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.08); }
+@media (hover: hover) { button.mtile:hover { background: rgba(255,255,255,.7); } :root[data-theme="dark"] button.mtile:hover { background: rgba(212,175,55,.16); } }
+.binrow > button { margin-left: auto; flex: none; }
+.lostnote { background: var(--soft); border-radius: 14px; padding: 12px 14px; font-size: .92rem; }
+#lostDone .syncstate + .syncstate { margin-top: 8px; }
+#lostDlg a { color: var(--accent); }
+:root[data-theme="dark"] #lostDlg a { color: #e3bf4f; }
