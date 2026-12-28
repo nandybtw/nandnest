@@ -299,7 +299,7 @@ button { transition-property: background, color, box-shadow, transform, border-c
 button:active { transform: scale(.96); }
 button:not(:active) { transition: transform .38s cubic-bezier(.34,1.56,.64,1), background .15s, color .15s, box-shadow .15s; }
 /* "Copied" pill drops from the top */
-#toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto !important; transform: translate(-50%, -160%); opacity: 1; display: flex; align-items: center; gap: 8px; font-weight: 600;
+#toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto !important; transform: translate(-50%, calc(-160% - 48px)); opacity: 1; display: flex; align-items: center; gap: 8px; font-weight: 600;
   transition: transform .45s cubic-bezier(.34,1.45,.64,1); z-index: 1000;
   background: rgba(30,18,18,.82); color: #fff; -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); box-shadow: 0 10px 30px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.12); }
 #toast::before { content: ""; width: 20px; height: 20px; border-radius: 50%; flex: none; background: #1f8a4c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat; }
