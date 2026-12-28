@@ -1600,6 +1600,8 @@ function renderDevices() {
   const on = !!session && syncIsOn(session.data), list = on ? liveDevices() : [], nestSync = on && session.data.sync.kind === "nest";
   const lost = nestSync ? Object.entries(session.data.devices || {}).filter(([, d]) => d.gone && d.lostAt && Date.now() - Date.parse(d.lostAt) < 90 * DAY) : [];
   $("devBox").classList.toggle("hidden", !list.length);
+  $("devHint").textContent = !nestSync ? "" : list.length < 2 ? "Link another device, like your phone. It shows up here with an \"I lost it\" button, in case you ever lose it."
+    : "Lost one? Tap \"I lost it\" next to it. Its copy of your logins gets erased. The ones here stay safe.";
   $("devRemoveBtn").classList.toggle("hidden", !nestSync || list.length < 2); $("syncWipeBtn").classList.toggle("hidden", !nestSync);
   $("devList").replaceChildren(...[...list, ...lost].map(([id, d]) => {
     const row = document.createElement("div"); row.className = "binrow";
