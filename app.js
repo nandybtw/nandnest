@@ -1977,19 +1977,22 @@ const sfx = (() => {
     unlock() { tone(900, 0, .05, "square", .05, 600); tone(1300, .09, .09, "square", .05, 1500); },
     charge() { tone(110, 0, 2.6, "sawtooth", .045, 700); },
     beam() { crash(.9, .24, 3200); tone(900, 0, .8, "sawtooth", .07, 90); },
-    // The player's laser beam: a rising zap, a buzzing hum for as long as it burns, then a power-down.
+    // The player's laser beam: a violent energy blast. A crack and a low thump, then a roaring, distorted
+    // beam (buzzing saws and noise pushed through a clipper, with a fast crackle) that cuts off hard.
     laser(dur) {
       this.stopLaser(); if (!ac || muted) return;
-      const t = ac.currentTime, end = t + dur, out = ac.createGain(), lp = ac.createBiquadFilter(), trem = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain(), nodes = [lfo];
-      out.gain.setValueAtTime(.0001, t); out.gain.exponentialRampToValueAtTime(.16, t + .12); out.gain.setValueAtTime(.16, end - .25); out.gain.exponentialRampToValueAtTime(.0001, end + .15);
-      lp.type = "lowpass"; lp.Q.value = 6; lp.frequency.setValueAtTime(400, t); lp.frequency.exponentialRampToValueAtTime(3600, t + .3); lp.frequency.setValueAtTime(3600, end - .3); lp.frequency.exponentialRampToValueAtTime(200, end + .1);
-      trem.gain.value = .7; lfo.type = "square"; lfo.frequency.value = 22; depth.gain.value = .3; lfo.connect(depth).connect(trem.gain);
-      for (const [type, f, v] of [["sawtooth", 98, .5], ["sawtooth", 99.4, .5], ["square", 196, .22], ["sawtooth", 588, .16]]) {
-        const o = ac.createOscillator(), g = ac.createGain(); o.type = type; g.gain.value = v; o.frequency.setValueAtTime(f * 5, t); o.frequency.exponentialRampToValueAtTime(f, t + .22); o.frequency.setValueAtTime(f, end - .3); o.frequency.exponentialRampToValueAtTime(f * .3, end + .1);
-        o.connect(g).connect(lp); nodes.push(o);
-      }
-      lp.connect(trem).connect(out).connect(ac.destination); for (const n of nodes) { n.start(t); n.stop(end + .2); }
-      tone(2400, 0, .28, "square", .05, 300); crash(.35, .14, 5000); beamOut = out;
+      const t = ac.currentTime, end = t + dur, out = ac.createGain(), pre = ac.createGain(), clip = ac.createWaveShaper(), hp = ac.createBiquadFilter(), mid = ac.createBiquadFilter(), am = ac.createGain();
+      clip.curve = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 5)); clip.oversample = "2x";
+      hp.type = "highpass"; hp.frequency.value = 70; mid.type = "peaking"; mid.frequency.value = 1500; mid.Q.value = .8; mid.gain.value = 7;
+      out.gain.setValueAtTime(.0001, t); out.gain.exponentialRampToValueAtTime(.3, t + .015); out.gain.exponentialRampToValueAtTime(.17, t + .3); out.gain.setValueAtTime(.17, end - .06); out.gain.exponentialRampToValueAtTime(.0001, end + .12);
+      am.gain.value = .75; pre.connect(am).connect(clip).connect(hp).connect(mid).connect(out).connect(ac.destination);
+      const osc = (type, from, to, vol, dest) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; g.gain.value = vol; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + .16); o.connect(g).connect(dest); o.start(t); o.stop(end + .15); return o; };
+      osc("sawtooth", 1400, 82, .5, pre); osc("sawtooth", 1500, 83.7, .5, pre); osc("square", 2600, 247, .22, pre); osc("sawtooth", 3400, 660, .2, pre);
+      osc("square", 47, 47, .25, am.gain); osc("sawtooth", 13, 13, .12, am.gain); // crackle
+      if (!noise) crash(.01, .0001); // makes the shared noise
+      const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain(); n.buffer = noise; n.loop = true; bp.type = "bandpass"; bp.Q.value = .7; bp.frequency.setValueAtTime(5200, t); bp.frequency.exponentialRampToValueAtTime(1900, t + .35); ng.gain.value = 1.1;
+      n.connect(bp).connect(ng).connect(pre); n.start(t); n.stop(end + .15);
+      crash(.22, .3, 9000); tone(150, 0, .4, "sine", .3, 38); crash(.4, .14, 1200, dur); beamOut = out;
     },
     stopLaser() { if (beamOut && ac) { const g = beamOut; beamOut = null; g.gain.cancelScheduledValues(ac.currentTime); g.gain.setTargetAtTime(.0001, ac.currentTime, .04); setTimeout(() => g.disconnect(), 300); } },
     whoosh() { crash(.8, .12, 4200); },
@@ -2016,7 +2019,7 @@ const sfx = (() => {
   let ship, last = 0, t = 0, bullets = [], rocks = [], items = [], bits = [], pops = [], stars = [], confetti = [], shots = [], boss = null, won = false;
   let lives = 4, fireIn = 0, rapid = 0, rockIn = 1, keyIn = 6, logoIn = 8, hurt = 0, shake = 0, party = 0, passed = false, startBest = 0, wave = 0, waveT = 0, banner = 0;
   let base = 100, baseHit = 0, scene = null, fell = "", cargo = 3, shield = 0, shieldIn = 10, energy = 0, laser = 0, laserTick = 0;
-  const WAVE_LEN = 30, MAX_LIVES = 4, SHIELD_TIME = 6, LASER_TIME = 4, SPARK = 5, BOSS_SPARK = 10, ENEMY_DAMAGE = 5; // sparks: laser energy for each destroyed enemy
+  const WAVE_LEN = 30, MAX_LIVES = 4, SHIELD_TIME = 6, LASER_TIME = 2.5, SPARK = 5, BOSS_SPARK = 20, ENEMY_DAMAGE = 5; // sparks: laser energy for each destroyed enemy
   const FIRE = [.3, .28, .26, .24, .22]; // seconds between shots: the cannon gets faster every wave
   const BEAM_HITS = 7, BEAM_TIME = 3; // land this many shots while the boss charges to break its beam
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2431,7 +2434,7 @@ const sfx = (() => {
       // auto-fire from the padlock cannon
       fireIn -= dt; rapid = Math.max(0, rapid - dt); shield = Math.max(0, shield - dt);
       if (fireIn <= 0) {
-        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = FIRE[wave] * .75; }
+        if (rapid > 0) { bullets.push({ x: ship.x - 8, y: ship.y - 30 }, { x: ship.x + 8, y: ship.y - 30 }); fireIn = FIRE[wave] * (boss ? 1.45 : .75); }
         else { bullets.push({ x: ship.x, y: ship.y - 30 }); fireIn = FIRE[wave]; }
         sfx.pew();
       }
@@ -2463,7 +2466,7 @@ const sfx = (() => {
       if (laser > 0) { // burns everything in its column
         laser -= dt; laserTick -= dt; if (boss?.dying) { laser = 0; sfx.stopLaser(); }
         if (laserTick <= 0) {
-          laserTick = .16;
+          laserTick = boss ? .25 : .14;
           for (const r of rocks) if (!r.gone && r.y < ship.y - 20 && Math.abs(r.x - ship.x) < 20 + r.r * .7) strike(r, 1);
           if (boss && !boss.dying && Math.abs(boss.x - ship.x) < boss.w / 2) hitBoss(ship.x, boss.y + 20);
         }
