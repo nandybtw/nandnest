@@ -1884,7 +1884,8 @@ $("nestDone").onclick = () => $("nestDlg").close();
 // The base at the bottom is the Nest Village, where your privacy lives. The nest is the ship that defends it: golden eggs on
 // board, a padlock for a cannon. Anything that gets past the ship damages the base. Lose all hearts or the
 // base and it's over. Pickups: key = double shooter, NandNest logo = a heart and a base repair, shield =
-// ship and base protected for a while, sparks (dropped by enemies) = energy for the laser.
+// ship and base protected for a while, every
+// destroyed enemy sends a spark of energy to the laser bar.
 const GAME_OVER_LINES = [
   "The village needs you back. Rematch?",
   "The weak passwords won this round. Run it back?",
@@ -1894,13 +1895,13 @@ const GAME_OVER_LINES = [
 ];
 const GAME_BEST_KEY = "nandnest.defbest";
 const BEST_LINES = ["Legend behaviour. Your passwords salute you.", "Top gun of the nest. 🛸", "The nest is proud. So are we.", "Certified hacker-blaster.", "Okay show-off, we see you. 😎"];
-// Four waves, each a different threat, then the boss that sent them. hp = hits to destroy, dmg = harm to the base (out of 100).
+// Four waves, each a different threat, then the boss that sent them. hp = hits to destroy.
 const WAVES = [
-  { name: "Lazy Locks", line: "Weak passwords. They open for anyone!", kind: "pw", hp: 2, dmg: 10, rocks: [["123456", "Classic. Destroyed."], ["password", "Seriously? 💥"], ["qwerty", "Keyboard smash, smashed."], ["000000", "Zero chance."], ["abc123", "Back to school. 📚"], ["letmein", "Nope. Denied. 🚫"], ["iloveyou", "Love hurts. 💥"], ["myex2019", "Ex blocked. 💔"], ["crush4ever", "Crush crushed. 💘"], ["biryani1", "Biryani deserved better. 🍛"], ["chai4life", "Chai spilled. ☕"], ["dhoni07", "Helicopter shot down. 🚁"], ["batman", "Not the hero you need. 🦇"]] },
-  { name: "Trap Sites", line: "Fake websites. Blast one, pop-ups fly out!", kind: "site", hp: 2, dmg: 10, rocks: [["You Won ₹1 Crore!", "Won nothing. Lost everything. 💸"], ["Free Phone!!!", "Nothing is free. 📵"], ["Y0ur-B4nk Login", "Spelling mistake spotted. 🔍"], ["VIRUS FOUND!", "Yes. It was you. 🦠"], ["99% OFF Today", "100% off now. 🛒"], ["Click Me Please", "Clicked. With a cannon."], ["Verify Account", "Verified: fake. ✅"], ["Hot Singles Near U", "Left on read. 💔"], ["Your Parcel Waits", "Return to sender. 📦"]] },
-  { name: "Fake Vaults", line: "\"Free\" password apps that sell your secrets. 🕵️", kind: "app", hp: 3, dmg: 14, rocks: [["FreePassPro", "Free app, expensive lesson. 💸"], ["SafeKeyz", "Not safe. Not anymore."], ["TrustMeVault", "Trust broken. 🔨"], ["PassHoarder", "Hoard this. 💥"], ["LeakyLocker", "Leak plugged. 🔧"], ["DataSnatch", "Snatch THIS."], ["VaultLite+Ads", "Ad blocked. 🚫"], ["100%SafeApp", "0% safe. Deleted."]] },
-  { name: "The Hackers", line: "Tough, and they shoot back. Dodge the red! 🎯", kind: "hacker", hp: 4, dmg: 16, rocks: [["BruteForce Bot", "Force denied. 🤖"], ["Phishy Phil", "Phish fried. 🐟"], ["Keylogger Kev", "Kev logged out."], ["Script Kiddie", "Back to homework, kid."], ["Captain Ransom", "No ransom today. 🏴‍☠️"], ["SQL Sam", "DROP TABLE Sam;"], ["WiFi Snoop", "Snooping season's over."]] },
-  { name: "The Mega Breach", line: "It came for your privacy itself. 😈", kind: "boss", hp: 1, dmg: 8, rocks: null, boss: true },
+  { name: "Lazy Locks", line: "Weak passwords. They open for anyone!", kind: "pw", hp: 2, rocks: [["123456", "Classic. Destroyed."], ["password", "Seriously? 💥"], ["qwerty", "Keyboard smash, smashed."], ["000000", "Zero chance."], ["abc123", "Back to school. 📚"], ["letmein", "Nope. Denied. 🚫"], ["iloveyou", "Love hurts. 💥"], ["myex2019", "Ex blocked. 💔"], ["crush4ever", "Crush crushed. 💘"], ["biryani1", "Biryani deserved better. 🍛"], ["chai4life", "Chai spilled. ☕"], ["dhoni07", "Helicopter shot down. 🚁"], ["batman", "Not the hero you need. 🦇"]] },
+  { name: "Trap Sites", line: "Fake websites. Blast one, pop-ups fly out!", kind: "site", hp: 2, rocks: [["You Won ₹1 Crore!", "Won nothing. Lost everything. 💸"], ["Free Phone!!!", "Nothing is free. 📵"], ["Y0ur-B4nk Login", "Spelling mistake spotted. 🔍"], ["VIRUS FOUND!", "Yes. It was you. 🦠"], ["99% OFF Today", "100% off now. 🛒"], ["Click Me Please", "Clicked. With a cannon."], ["Verify Account", "Verified: fake. ✅"], ["Hot Singles Near U", "Left on read. 💔"], ["Your Parcel Waits", "Return to sender. 📦"]] },
+  { name: "Fake Vaults", line: "\"Free\" password apps that sell your secrets. 🕵️", kind: "app", hp: 3, rocks: [["FreePassPro", "Free app, expensive lesson. 💸"], ["SafeKeyz", "Not safe. Not anymore."], ["TrustMeVault", "Trust broken. 🔨"], ["PassHoarder", "Hoard this. 💥"], ["LeakyLocker", "Leak plugged. 🔧"], ["DataSnatch", "Snatch THIS."], ["VaultLite+Ads", "Ad blocked. 🚫"], ["100%SafeApp", "0% safe. Deleted."]] },
+  { name: "The Hackers", line: "Tough, and they shoot back. Dodge the red! 🎯", kind: "hacker", hp: 4, rocks: [["BruteForce Bot", "Force denied. 🤖"], ["Phishy Phil", "Phish fried. 🐟"], ["Keylogger Kev", "Kev logged out."], ["Script Kiddie", "Back to homework, kid."], ["Captain Ransom", "No ransom today. 🏴‍☠️"], ["SQL Sam", "DROP TABLE Sam;"], ["WiFi Snoop", "Snooping season's over."]] },
+  { name: "The Mega Breach", line: "It came for your privacy itself. 😈", kind: "boss", hp: 1, rocks: null, boss: true },
 ];
 const POPUPS = [["AD", "Ad skipped."], ["Spin & Win", "You lose."], ["Allow?", "Block. 🚫"], ["Cookies?", "No crumbs left. 🍪"]];
 const BOSS_HP = 100;
@@ -2015,7 +2016,7 @@ const sfx = (() => {
   let ship, last = 0, t = 0, bullets = [], rocks = [], items = [], bits = [], pops = [], stars = [], confetti = [], shots = [], boss = null, won = false;
   let lives = 4, fireIn = 0, rapid = 0, rockIn = 1, keyIn = 6, logoIn = 8, hurt = 0, shake = 0, party = 0, passed = false, startBest = 0, wave = 0, waveT = 0, banner = 0;
   let base = 100, baseHit = 0, scene = null, fell = "", cargo = 3, shield = 0, shieldIn = 10, energy = 0, laser = 0, laserTick = 0;
-  const WAVE_LEN = 30, MAX_LIVES = 4, SHIELD_TIME = 6, LASER_TIME = 4, SPARK = 15;
+  const WAVE_LEN = 30, MAX_LIVES = 4, SHIELD_TIME = 6, LASER_TIME = 4, SPARK = 5, BOSS_SPARK = 10, ENEMY_DAMAGE = 5; // sparks: laser energy for each destroyed enemy
   const FIRE = [.3, .28, .26, .24, .22]; // seconds between shots: the cannon gets faster every wave
   const BEAM_HITS = 7, BEAM_TIME = 3; // land this many shots while the boss charges to break its beam
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2051,11 +2052,11 @@ const sfx = (() => {
     const tw = cx.measureText(label).width;
     const big = kind === "pw" && !small && t > 15 && Math.random() < .12;
     const r = kind === "popup" ? Math.max(20, tw / 2 + 8) : kind === "pw" ? Math.max(24, tw / 2 + 12) * (big ? 1.3 : 1) : Math.max(28, tw / 2 + 10);
-    const hp = small ? 1 : w.hp + (big ? 1 : 0), dmg = from ? 5 : w.dmg;
+    const hp = small ? 1 : w.hp + (big ? 1 : 0);
     const pts = Array.from({ length: 9 }, (_, i) => ({ a: i / 9 * Math.PI * 2, d: .78 + Math.random() * .3 }));
     const speed = { pw: 84 + Math.min(t, 30) * 1.1, site: 98, popup: 108, app: 100, hacker: 78 }[kind] + Math.random() * 26;
     const x = from ? from.x : r + Math.random() * (W - r * 2);
-    rocks.push({ kind, label, quip, big, hp, max: hp, dmg, r, pts, x: Math.max(r, Math.min(W - r, x)), y: from ? from.y : -r, vy: speed,
+    rocks.push({ kind, label, quip, big, hp, max: hp, r, pts, x: Math.max(r, Math.min(W - r, x)), y: from ? from.y : -r, vy: speed,
       vx: kind === "hacker" ? 0 : kind === "site" ? (Math.random() < .5 ? -1 : 1) * (60 + Math.random() * 40) : from ? from.dir * 90 : (Math.random() - .5) * 50,
       rot: 0, vr: kind === "pw" ? (Math.random() - .5) * 1.2 : 0, flash: 0, ph: Math.random() * 6, x0: 0, fire: 1 + Math.random() * 1.5 });
     const rk = rocks[rocks.length - 1]; rk.x0 = Math.max(rk.r + 30, Math.min(W - rk.r - 30, rk.x));
@@ -2456,7 +2457,7 @@ const sfx = (() => {
         r.gone = true; addScore(10 * r.max); sfx.boom(r.big); haptic(r.big ? 25 : 10);
         explode(r.x, r.y, r.big ? 26 : 16, ["#ff8a80", "#d4af37", "#5a3a36", "#fbf3ea"]);
         pops.push({ text: r.quip, x: r.x, y: r.y, t: 1.1 });
-        if (laser <= 0 && Math.random() < (boss ? .6 : .26)) items.push({ type: "spark", x: Math.max(16, Math.min(W - 16, r.x)), y: r.y, vy: 120, ph: 0 });
+        if (laser <= 0) items.push({ type: "spark", x: r.x, y: r.y, x0: r.x, y0: r.y, k: 0, ph: 0 });
         if (r.kind === "site" && Math.random() < .3) popups.push({ x: r.x, y: r.y, dir: -1 }, { x: r.x, y: r.y, dir: 1 });
       };
       if (laser > 0) { // burns everything in its column
@@ -2485,7 +2486,7 @@ const sfx = (() => {
         if (!r.gone && hurt <= 0 && r.y + r.r * .7 > ship.y - 26 && r.y - r.r < ship.y + 20 && Math.abs(r.x - ship.x) < ship.w / 2 + r.r * .6) {
           r.gone = true; crack(`"${r.label}"`); if (state !== "play") break;
         }
-        if (!r.gone && r.y > H - 58) { r.gone = true; hurtBase(r.dmg, r.x); if (state !== "play") break; }
+        if (!r.gone && r.y > H - 58) { r.gone = true; hurtBase(ENEMY_DAMAGE, r.x); if (state !== "play") break; }
       }
       for (const q of popups) spawnRock(true, q);
       if (state !== "play") { finish(); return; }
@@ -2500,14 +2501,18 @@ const sfx = (() => {
       shots = shots.filter(p => !p.gone);
       // energy pickups: fly into them
       for (const it of items) {
-        it.y += it.vy * dt; it.ph += dt * 3;
-        if (it.type === "spark" && it.y > ship.y - 170 && Math.abs(it.x - ship.x) < 120) it.x += Math.sign(ship.x - it.x) * Math.min(Math.abs(ship.x - it.x), 170 * dt); // sparks drift to the ship
+        it.ph += dt * 3;
+        if (it.type === "spark") { // flies to the energy bar by itself
+          it.k += dt * 1.8; it.x = mix(it.x0, W * .8, it.k); it.y = it.y0 + (H - 16 - it.y0) * Math.min(1, it.k * it.k);
+          if (it.k >= 1) { it.gone = true; const was = energy; if (laser <= 0) energy = Math.min(100, energy + (boss ? BOSS_SPARK : SPARK)); if (was < 100 && energy >= 100) { sfx.best(); haptic(30); pops.push({ text: "⚡ MAX POWER! Fire your Laser Beam", x: W / 2, y: ship.y - 70, t: 2 }); } }
+          continue;
+        }
+        it.y += it.vy * dt;
         if (Math.abs(it.x - ship.x) < ship.w / 2 + 12 && Math.abs(it.y - (ship.y - 8)) < 30) {
           it.gone = true;
           const say = (text, time = 1.3) => pops.push({ text, x: W / 2, y: ship.y - 70, t: time });
           if (it.type === "key") { rapid = 5; addScore(5); sfx.key(); haptic(15); say("🔑 Double shooter!"); }
           else if (it.type === "shield") { shield = SHIELD_TIME; addScore(10); sfx.life(); haptic(25); say("🛡️ Shield up! Ship and village are safe"); }
-          else if (it.type === "spark") { const was = energy; energy = Math.min(100, energy + SPARK); addScore(2); sfx.clink(); if (was < 100 && energy >= 100) { sfx.best(); haptic(30); say("⚡ MAX POWER! Fire your Laser Beam", 2); } }
           else { const more = lives < MAX_LIVES, fix = base < 100; if (more) lives++; base = Math.min(100, base + 15); paintLives(); addScore(10); sfx.life(); haptic(25); say(more && fix ? "❤️ +1 life, village +15 HP" : more ? "❤️ +1 life!" : fix ? "🔧 Village +15 HP" : "All full! +10", 1.5); }
           explode(it.x, it.y, 14, ["#f3d27a", "#d4af37", "#fbf3ea"]);
         }
@@ -2553,7 +2558,7 @@ const sfx = (() => {
     if (state !== "play") { if (state === "over" && party > 1.5) return; start(); } moveTo(e.clientX); });
   cv.addEventListener("pointermove", (e) => { if (state === "play" && e.isPrimary) moveTo(e.clientX); });
   addEventListener("keydown", (e) => { if (!$("gameDlg").open || state !== "play") return; if (e.key === " ") { e.preventDefault(); fireLaser(); } if (e.key === "ArrowLeft") ship.x = Math.max(ship.w / 2, ship.x - 26); if (e.key === "ArrowRight") ship.x = Math.min(W - ship.w / 2, ship.x + 26); });
-  const INTRO = "Guard the Nest Village! 🔑 double shooter, 🛡️ shield, ⚡ charges your Laser Beam, NandNest logo = life + village HP.";
+  const INTRO = "Guard the Nest Village! 🔑 double shooter, 🛡️ shield, destroy enemies to charge your Laser Beam ⚡, NandNest logo = life + village HP.";
   let backToNest = true;
   window.playGame = (fromNest = true) => {
     backToNest = fromNest; $("nestDlg").close(); $("gameDlg").showModal();
