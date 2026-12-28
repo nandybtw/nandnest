@@ -712,3 +712,5 @@ code.peek { cursor: pointer; }
 dialog .row.between > .row:last-child { margin-left: auto; }
 .item .actions > button.act { white-space: nowrap; }
 @media (max-width: 400px) { .item .actions > button.act { padding: 6px 4px; font-size: .82rem; } .item .actions > button.act.icon { flex-basis: 44px !important; } }
+#menuDlg.intour { position: fixed; inset: 0; height: fit-content; z-index: 9990; animation: none !important; }
+.tour.dim { background: rgba(20,4,6,.62); }

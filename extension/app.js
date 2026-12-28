@@ -85,6 +85,7 @@ function confirmBox(title, text, yesLabel = "Yes", noLabel = "Cancel") {
 
 // ---------- lock / unlock ----------
 function lock() {
+  window.endTour?.();
   session = null; editingId = null; easyCache.clear();
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   $("list").innerHTML = ""; $("search").value = ""; $("unlockPw").value = ""; $("unlockErr").textContent = ""; $("skJoinBtn").classList.add("hidden");
@@ -2136,6 +2137,7 @@ window.__vaultTest = { entryMatchesHost, baseDomain, applySave, healthReport: ()
   // Phone back button: step back inside the menu, return to the menu from a sheet opened there,
   // then close the top sheet; only leave the app when nothing is open.
   const step = () => {
+    if (window.endTour) { window.endTour(); return true; }
     const open = [...document.querySelectorAll("dialog[open]")].filter(d => !d._closing);
     if (!open.length) return false;
     const top = open[open.length - 1];
@@ -3091,48 +3093,63 @@ const sfx = (() => {
 })();
 
 // ---------- first-time tour: points at each thing where it lives ----------
-const TOUR_KEY = "nandnest.tour.v1";
+// v2: people who saw the first tour get this one once too, because much has been added since. They can skip it.
+const TOUR_KEY = "nandnest.tour.v2", OLD_TOUR_KEY = "nandnest.tour.v1";
 function startTour(replay) {
   if (document.querySelector(".tour") || $("vaultView").classList.contains("hidden")) return;
+  const back = !replay && !!localStorage.getItem(OLD_TOUR_KEY), row = (p) => document.querySelector(`#menuHome [data-panel=${p}]`);
+  const loginRow = () => [...document.querySelectorAll("#list .item:not(.typed)")].map(x => x.closest(".swipe")).find(Boolean);
   const steps = [
-    { el: () => $("search"), title: "Find any login", text: "Type a site or app name, like Instagram, and it pops up straight away." },
-    { el: () => $("addBtn"), title: "Save a login", text: "Tap + Add to save a login, card, ID or Wi-Fi password. NandNest remembers it so you don't have to." },
-    { el: () => document.querySelector("#list .swipe"), title: "Copy in one tap", text: "Tap Copy password, then paste it where you log in. Shortcut: swipe a login right to copy, or left to edit.", nudge: true },
-    { el: () => document.querySelector("#list .item .star"), title: "Star your favourites", text: "Starred logins stay near the top, so the ones you use most are always close." },
+    { on: back, center: true, title: "NandNest has grown", text: "Cards, sharing, a lost phone lock and more. Here's a quick look at where everything lives now." },
+    { el: () => $("addBtn"), title: "Save more than logins", text: "Tap + Add to save a login, bank card, ID or Wi-Fi. Wi-Fi gets a QR code for guests, and cards and IDs remind you before they expire." },
+    { el: () => $("search"), title: "Find anything", text: "Type a name, like Instagram or Passport, and it pops up. Star the ones you use most to keep them near the top." },
+    { el: loginRow, title: "Copy in one tap", text: "Tap Copy password, then paste it where you log in. Shortcut: swipe right to copy, or left to edit.", nudge: true },
+    { el: () => loginRow()?.querySelector('[title="Share this login"]'), title: "Share a login safely", text: "This makes a private link and a separate code. You choose how long it works, and you can cancel it before it's opened." },
+    { on: !loginRow(), el: () => $("list").querySelector(".empty") || $("list"), title: "Your logins show up here", text: "Copy a password in one tap, or tap the share icon to send one login with a private link and a separate code." },
     { el: () => $("syncBadge"), title: "Use it on all your devices", text: syncIsOn(session?.data)
-        ? "Sync is on. To add your phone or laptop, open Menu → Your devices → Sync → Link a new device, and scan the QR code with NandNest there."
+        ? "Sync is on. To add your phone or laptop, tap here, then Link a new device, and scan the QR code with NandNest there."
         : "Tap here and Turn on sync (one tap, no account). Then Link a new device shows a QR code: scan it with NandNest on your phone or laptop." },
-    { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Your logins are locked with your vault password, and nobody else can open them, not even us. Forget it? Only your recovery key gets you back in, so keep it safe. NandNest locks itself after 5 minutes." },
-    { el: () => $("menuBtn"), title: "Everything else lives here", text: IS_ANDROID
-        ? "In Your devices, turn on Autofill and passkeys to sign in inside Instagram and other apps. Also: password health, strong passwords, backups, and this tour again."
-        : "Check password health, make strong passwords, download a backup, and replay this tour any time." },
-  ].filter(s => s.el());
+    { menu: true, el: () => $("healthBtn"), title: "Fix weak passwords", text: "Health check finds weak, reused and leaked passwords. Then Fix my passwords helps you change them one by one." },
+    { menu: true, el: () => row("devGroup"), title: "Lost a phone?", text: "Once your devices are linked, open Sync here and tap I lost it. The next time NandNest opens there with internet, it erases itself." + (IS_ANDROID ? " Autofill, passkeys and fingerprint unlock are here too." : "") },
+    { menu: true, el: () => row("safeGroup"), title: "Never get locked out", text: "Keep your recovery key safe: it's the only way back in if you forget your vault password. Backups and the extra second lock are here too." },
+    { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Everything is locked with your vault password. Nobody else can open it, not even us, and NandNest locks itself after 5 minutes. See this tour again in Menu, Around the Nest." },
+  ].filter(s => s.on !== false && (s.center || s.el()));
   if (!steps.length) return;
   window.scrollTo(0, 0);
   const t = document.createElement("div"); t.className = "tour";
-  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip"' + (replay ? "" : " hidden") + '>Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
+  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip"' + (replay || back ? "" : " hidden") + '>Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
   document.body.appendChild(t);
   const hole = t.querySelector(".tour-hole"), tip = t.querySelector(".tour-tip"), dots = t.querySelector(".tour-dots");
   dots.innerHTML = steps.map(() => "<i></i>").join("");
   let i = 0;
-  const end = () => { localStorage.setItem(TOUR_KEY, "1"); t.classList.add("out"); setTimeout(() => t.remove(), 200); removeEventListener("resize", place); };
+  // Some steps point inside the menu. It's opened behind the tour (not as a modal, which would block the tour's buttons).
+  const menu = (on) => { const m = $("menuDlg"); if (on === m.classList.contains("intour")) return; if (on) { menuShow(null); m.classList.add("intour"); m.show(); m.scrollTop = 0; } else { m.close(); setTimeout(() => m.classList.remove("intour"), 200); } };
+  const esc = (e) => { if (e.key === "Escape") { e.preventDefault(); end(); } };
+  const end = () => { if (window.endTour !== end) return; window.endTour = null; localStorage.setItem(TOUR_KEY, "1"); menu(false); t.classList.add("out"); setTimeout(() => t.remove(), 200); removeEventListener("resize", place); removeEventListener("keydown", esc, true); };
+  window.endTour = end; addEventListener("keydown", esc, true);
   function place() {
     const s = steps[i], pad = 6;
     tip.classList.toggle("mid", !!s.center); t.classList.toggle("dim", !!s.center);
     if (s.center) { hole.style.cssText = `left:50%;top:50%;width:0;height:0`; tip.style.top = ""; tip.style.bottom = ""; tip.classList.remove("up"); return; }
-    const r = s.el().getBoundingClientRect();
+    const el = s.el(); if (!el) return; // the list was redrawn without it
+    const r = el.getBoundingClientRect();
     hole.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
     const below = r.top + r.height / 2 < innerHeight / 2;
     tip.style.top = below ? `${r.bottom + 16}px` : ""; tip.style.bottom = below ? "" : `${innerHeight - r.top + 16}px`;
     tip.classList.toggle("up", below);
+    const b = tip.getBoundingClientRect(); // never let the text run off a small screen
+    if (b.top < 8) { tip.style.bottom = ""; tip.style.top = "8px"; } else if (b.bottom > innerHeight - 8) { tip.style.top = ""; tip.style.bottom = "8px"; }
   }
   function go(n) {
-    i = n; const s = steps[i];
+    i = n; const s = steps[i]; menu(!!s.menu);
+    document.querySelectorAll(".item.tnudge").forEach(c => { c.classList.remove("tnudge"); c.parentElement.classList.remove("toright"); }); // the swipe demo moves the row
+    setTimeout(() => window.endTour === end && place(), 300); // once everything has settled
+    if (s.menu) s.el()?.scrollIntoView({ block: "nearest" });
     tip.querySelector("strong").textContent = s.title; tip.querySelector("p").textContent = s.text; tip.classList.toggle("teaser", !!s.teaser);
     [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
     t.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Got it" : "Next";
     place(); tip.classList.remove("pop"); void tip.offsetWidth; tip.classList.add("pop");
-    if (s.nudge) { const c = s.el().querySelector(".item"); if (c) { c.classList.remove("tnudge"); void c.offsetWidth; c.classList.add("tnudge"); s.el().classList.add("toright"); setTimeout(() => { c.classList.remove("tnudge"); s.el().classList.remove("toright"); }, 1700); } }
+    if (s.nudge) { const rowEl = s.el(), c = rowEl?.querySelector(".item"); if (c) { c.classList.remove("tnudge"); void c.offsetWidth; c.classList.add("tnudge"); rowEl.classList.add("toright"); setTimeout(() => { c.classList.remove("tnudge"); rowEl.classList.remove("toright"); }, 1700); } }
     haptic(8);
   }
   t.querySelector(".tour-next").onclick = () => i < steps.length - 1 ? go(i + 1) : (end(), setTimeout(() => toast(pick(TOUR_END_LINES)), 250));
