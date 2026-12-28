@@ -1900,7 +1900,7 @@ const WAVES = [
   { name: "Trap Sites", line: "Fake websites. Blast one, pop-ups fly out!", kind: "site", hp: 2, dmg: 10, rocks: [["You Won ₹1 Crore!", "Won nothing. Lost everything. 💸"], ["Free Phone!!!", "Nothing is free. 📵"], ["Y0ur-B4nk Login", "Spelling mistake spotted. 🔍"], ["VIRUS FOUND!", "Yes. It was you. 🦠"], ["99% OFF Today", "100% off now. 🛒"], ["Click Me Please", "Clicked. With a cannon."], ["Verify Account", "Verified: fake. ✅"], ["Hot Singles Near U", "Left on read. 💔"], ["Your Parcel Waits", "Return to sender. 📦"]] },
   { name: "Fake Vaults", line: "\"Free\" password apps that sell your secrets. 🕵️", kind: "app", hp: 3, dmg: 14, rocks: [["FreePassPro", "Free app, expensive lesson. 💸"], ["SafeKeyz", "Not safe. Not anymore."], ["TrustMeVault", "Trust broken. 🔨"], ["PassHoarder", "Hoard this. 💥"], ["LeakyLocker", "Leak plugged. 🔧"], ["DataSnatch", "Snatch THIS."], ["VaultLite+Ads", "Ad blocked. 🚫"], ["100%SafeApp", "0% safe. Deleted."]] },
   { name: "The Hackers", line: "Tough, and they shoot back. Dodge the red! 🎯", kind: "hacker", hp: 4, dmg: 16, rocks: [["BruteForce Bot", "Force denied. 🤖"], ["Phishy Phil", "Phish fried. 🐟"], ["Keylogger Kev", "Kev logged out."], ["Script Kiddie", "Back to homework, kid."], ["Captain Ransom", "No ransom today. 🏴‍☠️"], ["SQL Sam", "DROP TABLE Sam;"], ["WiFi Snoop", "Snooping season's over."]] },
-  { name: "Leakzebub", line: "It came for your privacy itself. 😈", kind: "boss", hp: 1, dmg: 8, rocks: null, boss: true },
+  { name: "The Mega Breach", line: "It came for your privacy itself. 😈", kind: "boss", hp: 1, dmg: 8, rocks: null, boss: true },
 ];
 const POPUPS = [["AD", "Ad skipped."], ["Spin & Win", "You lose."], ["Allow?", "Block. 🚫"], ["Cookies?", "No crumbs left. 🍪"]];
 const BOSS_HP = 100;
@@ -2151,7 +2151,7 @@ const sfx = (() => {
     cx.fillStyle = angry ? "#ff3b30" : "#ff8a80"; cx.shadowColor = "#ff3b30"; cx.shadowBlur = angry ? 22 : 12;
     cx.beginPath(); cx.ellipse(ex, -b.h * .25, 11, angry ? 6 : 10, 0, 0, 7); cx.fill(); cx.shadowBlur = 0;
     cx.fillStyle = "#000"; cx.beginPath(); cx.ellipse(ex, -b.h * .25, 3, angry ? 5 : 8, 0, 0, 7); cx.fill();
-    cx.fillStyle = "#f3d27a"; cx.font = "900 11px system-ui, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("LEAKZEBUB", 0, 6);
+    cx.fillStyle = "#f3d27a"; cx.font = "900 11px system-ui, sans-serif"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("THE MEGA BREACH", 0, 6);
     cx.restore();
     // health bar
     if (b.charge > 0) { // beam warning: a growing light and how many hits are left to break it
@@ -2230,8 +2230,8 @@ const sfx = (() => {
 
   const OPENING = [
     { s: 4.6, say: "In a quiet corner of the internet, there is a small Nest Village. Your privacy lives there.", on: () => sfx.start(), draw: (p, a) => { ground(G()); drawBase(W / 2, G() + 2, mix(1, 1.35, p), 100); } },
-    { s: 4.6, say: "Far above, something wakes up. Leakzebub, demon of leaked secrets. It eats passwords for breakfast.", on: () => sfx.alarm(), draw: (p, a) => { tint(`rgba(120,0,10,${.25 * ease(p * 2)})`); actBoss(W / 2, mix(-120, H * .36, p * 1.6), Math.min(1.35, W / 250), a > 3 ? 1 : BOSS_HP, Math.sin(a * 2) * 160); } },
-    { s: 5, who: "Leakzebub", say: "\"Go, my army. Break that village. Bring me EVERY secret!\"", on: () => sfx.whoosh(), draw: (p, a) => {
+    { s: 4.6, say: "Far above, something wakes up. The Mega Breach. It eats secrets for breakfast.", on: () => sfx.alarm(), draw: (p, a) => { tint(`rgba(120,0,10,${.25 * ease(p * 2)})`); actBoss(W / 2, mix(-120, H * .36, p * 1.6), Math.min(1.35, W / 250), a > 3 ? 1 : BOSS_HP, Math.sin(a * 2) * 160); } },
+    { s: 5, who: "The Mega Breach", say: "\"Go, my army. Break that village. Bring me EVERY secret!\"", on: () => sfx.whoosh(), draw: (p, a) => {
       actBoss(W / 2, H * .2, .9, 1, 0);
       [["pw", "123456", .16], ["site", "Free Phone!!!", .72], ["app", "SafeKeyz", .3], ["hacker", "Phishy Phil", .84], ["pw", "password", .52], ["app", "TrustMeVault", .12], ["site", "VIRUS FOUND!", .6]].forEach(([k, l, x], i) => { const q = (a - .4 - i * .42) / 2.2; if (q > 0 && q < 1.3) actFoe(k, l, mix(W / 2, W * x, q * 1.4), H * .24 + q * H * .75, .35 + q * .85); }); } },
     { s: 4.6, say: "The alarm rings. One ship answers. Three golden eggs, one padlock, zero fear.", on: () => { sfx.alarm(); setTimeout(() => scene && sfx.unlock(), 2200); }, draw: (p, a) => {
@@ -2271,15 +2271,15 @@ const sfx = (() => {
         actFoe("hacker", "Phishy Phil", W / 2, H * .36, 2.1); if (a > 1.4) big("ACCESS GRANTED", G() - 22, Math.min(25, W / 13), "#2fd16b"); } },
       { s: 4.4, say: "They changed the locks. Then the Wi-Fi password. Monsters.", on: () => sfx.over(), draw: (p, a) => { ground(G()); drawBase(W / 2, G() + 2, 1.35, 0); [["Script Kiddie", .16], ["SQL Sam", .84], ["Keylogger Kev", .5]].forEach(([l, x], i) => actFoe("hacker", l, W * x, mix(-40, G() - (i === 2 ? 92 : 22), a - i * .25) + Math.sin(a * 5 + i) * 3, .85)); cx.strokeStyle = "#2fd16b"; cx.lineWidth = 4; cx.lineCap = "round"; for (let k = 1; k < 4; k++) { cx.globalAlpha = Math.floor(a * 3) % 4 >= k ? 1 : .2; cx.beginPath(); cx.arc(W / 2, H * .2, k * 13, Math.PI * 1.25, Math.PI * 1.75); cx.stroke(); } cx.globalAlpha = 1; } },
     ],
-    [ // Leakzebub
-      { s: 4.8, say: "Leakzebub opens wide. Every secret, every chat, every 2 a.m. search... gone.", on: () => { sfx.beam(); shake = .8; }, draw: (p, a) => { tint("rgba(120,0,10,.3)"); ground(G()); drawBase(W / 2, G() + 2, 1.15, 0); cx.fillStyle = `rgba(255,59,48,${.22 + Math.sin(a * 20) * .06})`; cx.beginPath(); cx.moveTo(W / 2 - 16, H * .24); cx.lineTo(W / 2 + 16, H * .24); cx.lineTo(W / 2 + 74, G()); cx.lineTo(W / 2 - 74, G()); cx.fill();
+    [ // The Mega Breach
+      { s: 4.8, say: "The Mega Breach opens wide. Every secret, every chat, every 2 a.m. search... gone.", on: () => { sfx.beam(); shake = .8; }, draw: (p, a) => { tint("rgba(120,0,10,.3)"); ground(G()); drawBase(W / 2, G() + 2, 1.15, 0); cx.fillStyle = `rgba(255,59,48,${.22 + Math.sin(a * 20) * .06})`; cx.beginPath(); cx.moveTo(W / 2 - 16, H * .24); cx.lineTo(W / 2 + 16, H * .24); cx.lineTo(W / 2 + 74, G()); cx.lineTo(W / 2 - 74, G()); cx.fill();
         for (let k = 0; k < 12; k++) { const q = (a * .55 + k / 12) % 1; egg(W / 2 + Math.sin(k * 2.4 + a * 2) * 54 * (1 - q), mix(G() - 20, H * .24, q), 1.2 * (1 - q * .6)); } actBoss(W / 2, H * .18, 1.05 + p * .18, 1, 0); } },
-      { s: 4.4, who: "Leakzebub", say: "\"Mmm. So THAT'S what you searched last night.\"", on: () => sfx.powerDown(), draw: (p, a) => { tint("rgba(120,0,10,.35)"); actBoss(W / 2 + Math.sin(a * 14) * 3, H * .38, Math.min(1.6, W / 215) + p * .1, 1, Math.sin(a * 1.6) * 150); if (a > 1.6) big("HA HA HA", H * .13 + Math.sin(a * 14) * 3, 26, "#ff6b5e"); } },
+      { s: 4.4, who: "The Mega Breach", say: "\"Mmm. So THAT'S what you searched last night.\"", on: () => sfx.powerDown(), draw: (p, a) => { tint("rgba(120,0,10,.35)"); actBoss(W / 2 + Math.sin(a * 14) * 3, H * .38, Math.min(1.6, W / 215) + p * .1, 1, Math.sin(a * 1.6) * 150); if (a > 1.6) big("HA HA HA", H * .13 + Math.sin(a * 14) * 3, 26, "#ff6b5e"); } },
       { s: 5, say: "But in the ashes, one golden egg is still warm. Get up, hero. This isn't over.", on: () => setTimeout(() => scene && sfx.life(), 1700), draw: (p, a) => { ground(G()); drawBase(W * .76, G() + 2, .8, 0); const r = 30 + Math.sin(a * 3) * 8 + ease((a - 1.5) / 2) * 60, g = cx.createRadialGradient(W * .4, G() - 18, 4, W * .4, G() - 18, r); g.addColorStop(0, "rgba(243,210,122,.75)"); g.addColorStop(1, "rgba(243,210,122,0)"); cx.fillStyle = g; cx.fillRect(0, 0, W, H); egg(W * .4 + (a > 1.6 ? Math.sin(a * 26) * 1.5 : 0), G() - 18, 2.4); } },
     ],
   ];
   const WIN = [
-    { s: 5, say: "Leakzebub cracks open. The great leaker... has been leaked. Its own password was \"password\".", on: () => { sfx.powerDown(); for (let i = 0; i < 5; i++) setTimeout(() => scene && boom(W * (.25 + Math.random() * .5), H * (.15 + Math.random() * .3), 26), 500 + i * 520); }, draw: (p, a) => { const f = ease((a - 3) / 1.6); actBoss(W / 2 + Math.sin(a * 40) * 4 * (1 - f), mix(H * .3, G() + 60, (a - 3) / 1.6), 1.15 * (1 - f * .4), 1, 0); if (a > 1.2) { cx.save(); cx.translate(W * .5, H * .5); cx.rotate(-.08); cx.fillStyle = "#fbf3ea"; cx.beginPath(); cx.roundRect(-92, -17, 184, 34, 6); cx.fill(); cx.fillStyle = "#800404"; cx.font = "900 14px ui-monospace, monospace"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("boss login: password", 0, 0); cx.restore(); } } },
+    { s: 5, say: "The Mega Breach cracks open. The breach... has been breached. Its own password was \"password\".", on: () => { sfx.powerDown(); for (let i = 0; i < 5; i++) setTimeout(() => scene && boom(W * (.25 + Math.random() * .5), H * (.15 + Math.random() * .3), 26), 500 + i * 520); }, draw: (p, a) => { const f = ease((a - 3) / 1.6); actBoss(W / 2 + Math.sin(a * 40) * 4 * (1 - f), mix(H * .3, G() + 60, (a - 3) / 1.6), 1.15 * (1 - f * .4), 1, 0); if (a > 1.2) { cx.save(); cx.translate(W * .5, H * .5); cx.rotate(-.08); cx.fillStyle = "#fbf3ea"; cx.beginPath(); cx.roundRect(-92, -17, 184, 34, 6); cx.fill(); cx.fillStyle = "#800404"; cx.font = "900 14px ui-monospace, monospace"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("boss login: password", 0, 0); cx.restore(); } } },
     { s: 4.8, say: "Out pours every secret it ever swallowed. One by one, they find their way home.", on: () => sfx.life(), draw: (p, a) => { tint(`rgba(212,175,55,${.1 * p})`); ground(G()); drawBase(W / 2, G() + 2, 1.35, mix(20, 100, p)); for (let k = 0; k < 18; k++) { const q = a * .5 - k * .07; if (q > 0 && q < 1) egg(mix(W * ((k * 37 % 100) / 100), W / 2, q), mix(-20, G() - 34, q) + Math.sin(q * 9 + k) * 12 * (1 - q), 1.25 * (1 - q * .4)); } } },
     { s: 5, say: "The sun comes up. The shield holds. Your privacy is still yours, and only yours.", on: () => { sfx.victory(); burst(90); }, draw: (p, a) => { const g = cx.createLinearGradient(0, 0, 0, G()); g.addColorStop(0, `rgba(128,4,4,${p})`); g.addColorStop(1, `rgba(243,210,122,${.85 * p})`); cx.fillStyle = g; cx.fillRect(-10, -10, W + 20, H); cx.fillStyle = "#ffe9a8"; cx.beginPath(); cx.arc(W / 2, mix(G() + 70, G() - 70, p * 1.3), 62, 0, 7); cx.fill(); ground(G()); drawBase(W / 2, G() + 2, 1.3, 100); const an = a * 1.7 - 1.6; actShip(W / 2 + Math.cos(an) * W * .33, H * .24 + Math.sin(an) * 44, .85, Math.cos(an) * .35); } },
     { s: 5.2, say: "And up in the nest, something hatched. It already has a very strong password.", on: () => { sfx.mystery(); setTimeout(() => scene && (sfx.cheer(), burst(70)), 1900); }, draw: (p, a) => { ground(G()); const y = G() - 46, h = a > 1.9, j = h ? 0 : Math.sin(a * 24) * 2;
@@ -2364,7 +2364,7 @@ const sfx = (() => {
     if (state !== "play" && party <= 0) {
       cx.textAlign = "center"; cx.fillStyle = "#f3d27a"; cx.font = "900 24px system-ui, sans-serif"; cx.fillText(state === "over" ? (won ? "YOU SAVED THE VILLAGE!" : "GAME OVER") : "NEST DEFENDER", W / 2, H * .36);
       if (state !== "over") { cx.fillStyle = "rgba(251,243,234,.75)"; cx.font = "italic 600 12px system-ui, sans-serif"; cx.fillText("Guard the village. Nothing gets past the nest.", W / 2, H * .36 - 34); }
-      else if (won) { cx.fillStyle = "rgba(251,243,234,.85)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText("Leakzebub is down. Your privacy is safe. 🔒", W / 2, H * .36 - 34); }
+      else if (won) { cx.fillStyle = "rgba(251,243,234,.85)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText("The Mega Breach is down. Your privacy is safe. 🔒", W / 2, H * .36 - 34); }
       else if (wave > 0) { cx.fillStyle = "rgba(251,243,234,.75)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText(`You reached wave ${wave + 1}: ${WAVES[Math.min(wave, WAVES.length - 1)].name}`, W / 2, H * .36 - 34); }
       cx.fillStyle = "rgba(251,243,234,.8)"; cx.font = "700 13px system-ui, sans-serif"; cx.fillText(Math.floor(t * 2) % 2 ? "" : "TAP TO START", W / 2, H * .36 + 28);
     }
@@ -2418,7 +2418,7 @@ const sfx = (() => {
   }
   function hitBoss(x, y) {
     const b = boss; b.hp--; b.hits++; b.flash = .05; addScore(5); sfx.bossHit(); explode(x, y, 4, ["#ff8a80", "#fbf3ea"]);
-      if (b.hp === Math.floor(BOSS_HP / 2)) { pops.push({ text: "😡 Leakzebub is furious!", x: W / 2, y: H * .4, t: 1.8, bad: true }); shake = .4; haptic(40); items.push({ type: "logo", x: b.x, y: b.y + 40, vy: 70, ph: 0 }); }
+      if (b.hp === Math.floor(BOSS_HP / 2)) { pops.push({ text: "😡 The Mega Breach is furious!", x: W / 2, y: H * .4, t: 1.8, bad: true }); shake = .4; haptic(40); items.push({ type: "logo", x: b.x, y: b.y + 40, vy: 70, ph: 0 }); }
       if (b.hp <= 0) { b.dying = 1.8; b.charge = b.beam = 0; shots = []; shake = 1; haptic([60, 40, 60, 40, 120]); sfx.stopMusic(); }
   }
   function step(now) {
@@ -2534,7 +2534,7 @@ const sfx = (() => {
     $("gBest").textContent = best;
     playScene(won ? WIN : [fell === "base" ? baseDown : shipDown, ...LOSS[wave]], () => {
       state = "over"; (won ? sfx.victory : nb && score > 0 ? sfx.best : sfx.over)();
-      if (won) { party = 3; burst(140); $("gMsg").textContent = `🏆 You beat Leakzebub! Score: ${score}${nb ? " (new best!)" : ""}. NandNest salutes you. Tap to play again.`; }
+      if (won) { party = 3; burst(140); $("gMsg").textContent = `🏆 You beat The Mega Breach! Score: ${score}${nb ? " (new best!)" : ""}. NandNest salutes you. Tap to play again.`; }
       else if (nb && score > 0) { party = 3; burst(120); haptic(80); $("gMsg").textContent = `🎉 New high score: ${score}! ${pick(BEST_LINES)} Tap to play again.`; }
       else $("gMsg").textContent = `Score: ${score}. ${pick(GAME_OVER_LINES)} Tap to play again.`;
     });
