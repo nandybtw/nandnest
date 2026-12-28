@@ -3093,14 +3093,12 @@ const sfx = (() => {
 })();
 
 // ---------- first-time tour: points at each thing where it lives ----------
-// v2: people who saw the first tour get this one once too, because much has been added since. They can skip it.
-const TOUR_KEY = "nandnest.tour.v2", OLD_TOUR_KEY = "nandnest.tour.v1";
+const TOUR_KEY = "nandnest.tour.v1";
 function startTour(replay) {
   if (document.querySelector(".tour") || $("vaultView").classList.contains("hidden")) return;
-  const back = !replay && !!localStorage.getItem(OLD_TOUR_KEY), row = (p) => document.querySelector(`#menuHome [data-panel=${p}]`);
+  const row = (p) => document.querySelector(`#menuHome [data-panel=${p}]`);
   const loginRow = () => [...document.querySelectorAll("#list .item:not(.typed)")].map(x => x.closest(".swipe")).find(Boolean);
   const steps = [
-    { on: back, center: true, title: "NandNest has grown", text: "Cards, sharing, a lost phone lock and more. Here's a quick look at where everything lives now." },
     { el: () => $("addBtn"), title: "Save more than logins", text: "Tap + Add to save a login, bank card, ID or Wi-Fi. Wi-Fi gets a QR code for guests, and cards and IDs remind you before they expire." },
     { el: () => $("search"), title: "Find anything", text: "Type a name, like Instagram or Passport, and it pops up. Star the ones you use most to keep them near the top." },
     { el: loginRow, title: "Copy in one tap", text: "Tap Copy password, then paste it where you log in. Shortcut: swipe right to copy, or left to edit.", nudge: true },
@@ -3110,14 +3108,14 @@ function startTour(replay) {
         ? "Sync is on. To add your phone or laptop, tap here, then Link a new device, and scan the QR code with NandNest there."
         : "Tap here and Turn on sync (one tap, no account). Then Link a new device shows a QR code: scan it with NandNest on your phone or laptop." },
     { menu: true, el: () => $("healthBtn"), title: "Fix weak passwords", text: "Health check finds weak, reused and leaked passwords. Then Fix my passwords helps you change them one by one." },
-    { menu: true, el: () => row("devGroup"), title: "Lost a phone?", text: "Once your devices are linked, open Sync here and tap I lost it. The next time NandNest opens there with internet, it erases itself." + (IS_ANDROID ? " Autofill, passkeys and fingerprint unlock are here too." : "") },
+    { menu: true, el: () => row("devGroup"), title: "Lost your phone?", text: "Open Sync here on your other linked device and tap I lost it next to that phone. Your logins there are erased the next time someone opens NandNest on it with internet." + (IS_ANDROID ? " Autofill, passkeys and fingerprint unlock are here too." : "") },
     { menu: true, el: () => row("safeGroup"), title: "Never get locked out", text: "Keep your recovery key safe: it's the only way back in if you forget your vault password. Backups and the extra second lock are here too." },
     { el: () => document.querySelector("#vaultView .top h1"), title: "Only you hold the key", text: "Everything is locked with your vault password. Nobody else can open it, not even us, and NandNest locks itself after 5 minutes. See this tour again in Menu, Around the Nest." },
   ].filter(s => s.on !== false && (s.center || s.el()));
   if (!steps.length) return;
   window.scrollTo(0, 0);
   const t = document.createElement("div"); t.className = "tour";
-  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip"' + (replay || back ? "" : " hidden") + '>Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
+  t.innerHTML = '<div class="tour-hole"></div><div class="tour-tip" role="dialog" aria-live="polite"><div class="tour-dots"></div><strong></strong><p></p><div class="tour-row"><button type="button" class="tour-skip"' + (replay ? "" : " hidden") + '>Skip</button><button type="button" class="tour-next primary">Next</button></div></div>';
   document.body.appendChild(t);
   const hole = t.querySelector(".tour-hole"), tip = t.querySelector(".tour-tip"), dots = t.querySelector(".tour-dots");
   dots.innerHTML = steps.map(() => "<i></i>").join("");
