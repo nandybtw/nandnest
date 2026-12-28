@@ -11,7 +11,7 @@
  *  - Network access is limited to the NandNest sync server and api.github.com (optional sync) and api.pwnedpasswords.com (leak check,
  *    only when asked, sending just a 5-character SHA-1 prefix: k-anonymity).
  */
-const APP_BUILD = 23; // raise with every release; tools/build-extension.sh copies it to version.json
+const APP_BUILD = 24; // raise with every release; tools/build-extension.sh copies it to version.json
 const STORE_KEY = "myvault.v1";
 const KDF_ITERATIONS = 600000;
 const AUTO_LOCK_MS = 5 * 60 * 1000;
