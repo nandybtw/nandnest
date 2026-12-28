@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the doodle pattern behind the light vault and writes it into app.css.
+"""Draws the doodle pattern behind the vault and writes it into app.css.
 
 Our own drawings: locks, keys, nests and friends. Each one sits in a box of about
 48 x 48 around 0,0. Run from anywhere: python3 tools/make-doodles.py
@@ -79,6 +79,7 @@ if __name__ == "__main__":
         open(sys.argv[1], "w").write(tile(opacity=float(sys.argv[2]) if len(sys.argv) > 2 else .09)); sys.exit()
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app.css")
     s = open(p).read()
-    s, n = re.subn(r'--doodles: url\("[^"]*"\);', lambda m: "--doodles: " + css_url(tile()) + ";", s)
-    assert n == 1, "app.css needs one --doodles line"
+    for theme, colour, opacity in (("light", "#800404", .09), ("dark", "#d4af37", .13)):
+        s, n = re.subn(rf'--doodles-{theme}: url\("[^"]*"\);', lambda m: f"--doodles-{theme}: " + css_url(tile(colour, opacity)) + ";", s)
+        assert n == 1, f"app.css needs one --doodles-{theme} line"
     open(p, "w").write(s)
